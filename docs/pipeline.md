@@ -34,7 +34,7 @@ Os nomes abaixo são os `context` exigidos pelo ruleset. Renomear um job quebra 
 ## Exceções: sempre no código, sempre com motivo
 
 - **Semgrep**: `// nosemgrep: <rule-id>` na linha, com um comentário explicando o porquê.
-- **zizmor**: `# zizmor: ignore[<audit>]` com justificativa, como em `pr-hygiene.yml`.
+- **zizmor**: `# zizmor: ignore[<audit>]` na linha, com justificativa.
 
 Toda exceção passa por review. O `CODEOWNERS` exige dono para `.github/` e para o pre-commit.
 
