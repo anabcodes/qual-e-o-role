@@ -1,0 +1,10 @@
+# Gerados
+node_modules/
+coverage/
+dist/
+cdk.out/
+package-lock.json
+# Markdown e YAML são mantidos à mão (YAML é validado pelo check-yaml e pelo zizmor).
+*.md
+*.yml
+*.yaml

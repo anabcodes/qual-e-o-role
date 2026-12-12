@@ -1,5 +1,4 @@
 # Camadas 2 e 3: o portão do PR. Jobs em paralelo, permissões mínimas, actions fixadas por SHA.
-# Os jobs da linguagem (lint, tipos, testes com cobertura) entram aqui quando a stack for definida.
 name: pr
 
 on:
@@ -15,6 +14,24 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  quality:
+    name: quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run format:check
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+
   semgrep:
     name: semgrep
     runs-on: ubuntu-latest

@@ -11,22 +11,28 @@ O mapa completo de cada camada está em [`docs/pipeline.md`](docs/pipeline.md).
 
 ```
 .github/
-  workflows/pr.yml          portão do PR: semgrep, secrets, workflows, dependency-review
+  workflows/pr.yml          portão do PR: quality, semgrep, secrets, workflows, dependency-review
   workflows/pr-hygiene.yml  título do PR (Conventional Commits) e label de tamanho
-  workflows/codeql.yml      CodeQL (Actions; a linguagem entra depois)
-  dependabot.yml            GitHub Actions, agrupado e com cooldown
+  workflows/codeql.yml      CodeQL (TypeScript e Actions)
+  dependabot.yml            npm e GitHub Actions, agrupados e com cooldown
   rulesets/main.json        regras da main como código (aplicar com scripts/apply-ruleset.sh)
   CODEOWNERS
   pull_request_template.md
 .pre-commit-config.yaml     camada local
-docs/pipeline.md
+apps/ services/ packages/   código TypeScript (npm workspaces)
+docs/                       requisitos e pipeline
+AGENTS.md                   regras, arquitetura e passo a passo do projeto
 ```
 
 ## Começando
 
-Requisitos: [uv](https://docs.astral.sh/uv/) para rodar o pre-commit e o Semgrep.
+Requisitos: Node 24 ou mais novo (`.nvmrc`) e [uv](https://docs.astral.sh/uv/) para o pre-commit e o Semgrep.
 
 ```bash
+npm ci                            # instala as dependências travadas no package-lock
+cp .env.example .env              # preencha as chaves de API (nunca vai para o Git)
+npm run check                     # o mesmo que a CI roda: formatação, lint, tipos e testes com cobertura
+
 uvx pre-commit install            # instala os hooks de pre-commit e commit-msg
 uvx pre-commit run --all-files    # roda tudo uma vez
 

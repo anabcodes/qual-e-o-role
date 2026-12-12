@@ -1,17 +1,17 @@
 # A pipeline é a arquitetura: onde cada camada vive neste repositório
 
 Adaptado de [Workshops-Agentic-Payments-2026-02](https://github.com/gabrielmissio/Workshops-Agentic-Payments-2026-02).
-A stack ainda não foi definida, então aqui está só a base que não depende de linguagem.
-As camadas marcadas como *quando houver stack* entram junto com o código.
+Stack: TypeScript em tudo, num monorepo com npm workspaces (veja a seção 4 do [`AGENTS.md`](../AGENTS.md)).
+O mesmo comando roda localmente e na CI: `npm run check`.
 
 | Camada                       | O que garante                                          | Onde está                                                                                    |
 | ---------------------------- | ------------------------------------------------------ | -------------------------------------------------------------------------------------------- |
-| 1 · Local                    | YAML/JSON válidos, segredos, mensagem de commit, workflows, antes do push | [`.pre-commit-config.yaml`](../.pre-commit-config.yaml), [`.editorconfig`](../.editorconfig) |
-| 2 · Portão do PR             | lint, tipos, testes com cobertura                       | *quando houver stack*: job `quality` em [`pr.yml`](../.github/workflows/pr.yml)              |
+| 1 · Local                    | YAML/JSON válidos, segredos, mensagem de commit, workflows, formatação, lint e tipos, antes do push | [`.pre-commit-config.yaml`](../.pre-commit-config.yaml), [`.editorconfig`](../.editorconfig) |
+| 2 · Portão do PR             | Prettier, ESLint (`strictTypeChecked`), `tsc --noEmit`, Vitest com cobertura ≥ 80% | job `quality` em [`pr.yml`](../.github/workflows/pr.yml)                                     |
 | 2 · Título do PR             | Conventional Commits                                   | [`pr-hygiene.yml`](../.github/workflows/pr-hygiene.yml) job `pr-title`                       |
 | 2 · Tamanho do PR            | label `size/*`, só aviso                               | [`pr-hygiene.yml`](../.github/workflows/pr-hygiene.yml) job `pr-size`                        |
 | 2 · Regras de merge          | checks obrigatórios, 1 aprovação, CODEOWNERS, squash   | [`rulesets/main.json`](../.github/rulesets/main.json), [`CODEOWNERS`](../.github/CODEOWNERS) |
-| 3A · Dependências            | PRs agrupados, cooldown, security imediato             | [`dependabot.yml`](../.github/dependabot.yml), job `dependency-review`                       |
+| 3A · Dependências            | PRs agrupados, cooldown, security imediato             | [`dependabot.yml`](../.github/dependabot.yml), [`.npmrc`](../.npmrc), job `dependency-review` |
 | 3C · SAST                    | Semgrep em todo PR, CodeQL                             | job `semgrep`, [`codeql.yml`](../.github/workflows/codeql.yml)                               |
 | 3C · Segredos                | gitleaks local e na CI                                 | pre-commit `gitleaks`, job `secrets`                                                         |
 | CI como superfície de ataque | actions por SHA, permissões mínimas, sem injeção       | job `workflows` (zizmor), `permissions:` em cada workflow                                    |
@@ -23,13 +23,14 @@ Os nomes abaixo são os `context` exigidos pelo ruleset. Renomear um job quebra 
 
 | Check               | Ferramenta                                  | Bloqueia?             |
 | ------------------- | ------------------------------------------- | --------------------- |
+| `quality`           | Prettier · ESLint · `tsc` · Vitest (cobertura ≥ 80%) | Sim, depois de entrar no ruleset |
 | `semgrep`           | `p/default`                                 | Só severidade `ERROR` |
 | `secrets`           | gitleaks no histórico                       | Sim                   |
 | `workflows`         | zizmor                                      | Sim                   |
 | `dependency-review` | dependência nova com vulnerabilidade        | Só `high` ou acima    |
 | `pr-title`          | Conventional Commits                        | Sim                   |
 | `pr-size`           | label de tamanho                            | Não, só aviso         |
-| `codeql (actions)`  | CodeQL `security-extended`                  | Ainda não             |
+| `codeql (...)`      | CodeQL `security-extended` (TypeScript e Actions) | Ainda não             |
 
 ## Exceções: sempre no código, sempre com motivo
 
@@ -43,8 +44,11 @@ Toda exceção passa por review. O `CODEOWNERS` exige dono para `.github/` e par
 - Actions fixadas por SHA, com a tag num comentário (o Dependabot atualiza as duas).
 - Imagem do Semgrep fixada por digest.
 - Dependabot com grupos e cooldown de 7 dias. Security updates não esperam.
-- Quando houver stack: lockfile commitado, instalação sem scripts na CI (`npm ci --ignore-scripts`
-  ou equivalente) e versões exatas.
+- Lockfile commitado e `npm ci --ignore-scripts` na CI.
+- [`.npmrc`](../.npmrc): versões exatas, sem scripts de instalação (vetor do worm Shai-Hulud) e
+  `min-release-age=3`, que recusa versões publicadas há menos de 3 dias.
+- Dependabot no npm: minor/patch agrupados por semana, cooldown de 7 dias (14 para major).
+  O TypeScript fica abaixo da 6.1 enquanto o `typescript-eslint` não aceitar versões novas.
 
 ## Ativando no GitHub (uma vez)
 
