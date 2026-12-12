@@ -1,0 +1,24 @@
+# Camada 3A: dependências sob vigilância, com pouco ruído.
+# - atualizações agrupadas num PR semanal
+# - cooldown para versões recém-publicadas
+# - security updates NÃO são agrupados nem esperam cooldown: chegam como PR imediato
+#
+# Quando a stack for definida, acrescente o ecossistema dela (npm, pip, uv...) com
+# cooldown (7 dias; 14 para major) e grupos para minor/patch.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: America/Sao_Paulo
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: 'ci(deps)'
+    labels: [dependencies]
+    groups:
+      actions:
+        patterns: ['*']

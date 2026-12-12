@@ -1,0 +1,3 @@
+# LF no repositório e na cópia de trabalho, em qualquer sistema (o .editorconfig pede LF).
+* text=auto eol=lf
+*.sh text eol=lf

@@ -1,0 +1,8 @@
+# Quem precisa aprovar mudanças, por pasta (exigido pelo ruleset da `main`).
+# Troque pelos times quando o repositório tiver mais mantenedores, ex.: @org/platform.
+
+*                 @anabcodes
+
+# A pipeline é superfície de ataque: workflows, regras e exceções.
+/.github/         @anabcodes
+/.pre-commit-config.yaml @anabcodes

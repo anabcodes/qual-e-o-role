@@ -1,0 +1,4 @@
+# Replaces Semgrep's defaults, so they are repeated here.
+node_modules/
+coverage/
+*.min.js

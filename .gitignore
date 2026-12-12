@@ -1,0 +1,12 @@
+node_modules/
+coverage/
+*.sarif
+.env
+.env.*
+!.env.example
+.DS_Store
+# Python
+__pycache__/
+.venv/
+.pytest_cache/
+.ruff_cache/
