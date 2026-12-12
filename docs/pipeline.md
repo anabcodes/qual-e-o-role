@@ -59,8 +59,5 @@ repositório sozinha conseguir fazer merge. Com mais pessoas no time, remova o b
 
 ## Próximos passos
 
-- [ ] Definir a stack e acrescentar a camada da linguagem: job `quality`, hooks no pre-commit,
-      ecossistema no Dependabot, linguagem no CodeQL e `quality` no ruleset
-- [ ] Se houver infra AWS com CDK: cdk-nag no synth, job `infra` e regras Semgrep de IAM
-- [ ] Tornar o CodeQL obrigatório
-- [ ] Review por agente, fase 1 (só comenta)
+A evolução da pipeline (camada TypeScript, infra com cdk-nag, CodeQL obrigatório) está nos passos da seção 6 do
+[`AGENTS.md`](../AGENTS.md).
