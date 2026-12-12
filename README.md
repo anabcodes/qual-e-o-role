@@ -1,4 +1,4 @@
-# desafio-2
+# roteiro-de-viagens
 
 > Se não está na pipeline, não é boa prática: é intenção.
 
