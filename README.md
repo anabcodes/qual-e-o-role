@@ -44,3 +44,25 @@ uvx semgrep scan --metrics=off --config p/default --config .semgrep/
 
 Os commits seguem o padrão [Conventional Commits](https://www.conventionalcommits.org/)
 (`feat: ...`, `fix: ...`, `ci: ...`). O hook `commit-msg` confere isso localmente.
+
+## Seller local
+
+A API do seller roda na sua máquina, sem a AWS, com o banco num arquivo local
+(`services/seller/.dados-locais.json`, fora do Git). Ela lê as chaves e o `SELLER_PAY_TO` do `.env`.
+
+```bash
+npm run carga:local -w services/seller -- osm 2   # pontos do OSM das 2 primeiras capitais (dados reais)
+npm run carga:local -w services/seller -- viator  # catálogo da Viator (precisa da VIATOR_API_KEY)
+npm run dev -w services/seller                    # sobe em http://localhost:8787 (PORTA muda a porta)
+```
+
+Rotas pagas sem pagamento respondem `402` com a oferta no header `payment-required` (JSON em base64):
+
+```bash
+curl -i "http://localhost:8787/agenda/cotacoes?atracao=<codigo>&de=2027-01-10&ate=2027-01-20"
+curl -i "http://localhost:8787/ofertas"                                        # catálogo, gratuito
+curl -i "http://localhost:8787/clima?lat=-9.665&lon=-35.735&data=2027-01-15"   # gratuito
+curl -i "http://localhost:8787/pontos?cidade=maceio-al"                        # gratuito
+```
+
+Para regravar as respostas reais usadas nos testes: `npm run gravar -w services/seller`.

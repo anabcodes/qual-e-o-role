@@ -6,6 +6,7 @@ import { RoteiroStack } from '../lib/roteiro-stack.js';
 export const MODEL_ID = 'global.anthropic.claude-opus-5-5';
 export const CONTA = '123456789012';
 export const REGIAO = 'us-east-1';
+export const PAY_TO = '0x000000000000000000000000000000000000dEaD';
 
 const { context } = JSON.parse(readFileSync(new URL('../cdk.json', import.meta.url), 'utf8')) as {
   context: Record<string, unknown>;
@@ -20,6 +21,9 @@ export function montarStack({ semAmbiente = false } = {}): { app: App; stack: Ro
   const app = new App({ context: { ...context, 'aws:cdk:bundling-stacks': [] } });
   const stack = new RoteiroStack(app, 'Teste', {
     modelId: MODEL_ID,
+    sellerPayTo: PAY_TO,
+    facilitadorUrl: 'https://x402.org/facilitator',
+    tomtomLimiteDiario: 2000,
     ...(!semAmbiente && { env: { account: CONTA, region: REGIAO } }),
   });
   return { app, stack };

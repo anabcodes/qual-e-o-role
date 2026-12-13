@@ -203,6 +203,7 @@ Todas gratuitas e sem cartão (RNF12), exceto os serviços da AWS, cobrados por 
 | [TomTom Routing API](https://developer.tomtom.com/store/maps-api)                            | tempo de trajeto (RF03)                           | plano Freemium, sem cartão; cerca de 2.500 consultas/dia (confira a cota ao criar a conta)                |
 | [OpenStreetMap, Overpass API](https://wiki.openstreetmap.org/wiki/Overpass_API)              | pontos gratuitos e atrações fora da Viator (RF05) | grátis, sem chave; até 10 mil consultas/dia na instância pública, sem garantia; só na carga semanal      |
 | [Open-Meteo](https://open-meteo.com/)                                                        | previsão e clima típico (RF06)                    | grátis, sem chave, **só uso não comercial**; licença CC BY 4.0, com atribuição                           |
+| [IBGE, API de localidades e malhas](https://servicodados.ibge.gov.br/api/docs/)              | coordenadas oficiais das cidades (RF08)           | grátis, sem chave, fonte oficial                                                                         |
 | [PTAX do Banco Central](https://dadosabertos.bcb.gov.br/)                                    | conversão para reais (RNF11)                      | grátis, sem chave, fonte oficial                                                                         |
 | [Facilitador x402.org](https://docs.cdp.coinbase.com/x402/seller/facilitator)                | verificar e liquidar pagamentos                   | grátis, sem chave, só testnet (Base Sepolia)                                                             |
 | [Faucet da Circle](https://faucet.circle.com/)                                               | USDC de teste para a carteira do buyer            | grátis; cerca de 10 USDC por endereço a cada 24 h                                                        |
@@ -242,6 +243,12 @@ Estado atual: a fundação da pipeline já está pronta (PR #1).
   - conta e região da AWS escolhidas, com acesso ao Claude liberado no Bedrock
 - **Regras do passo:** as chaves vão só para o `.env` local da Ana. Nunca no chat, no código ou no Git.
 - **Pronto quando:** as chaves estão no `.env` e a Ana confirmou o acesso ao Bedrock.
+- **Estado (2026-12-12):**
+  - TomTom: feito. A chave está no `.env`, com acesso só à API de roteamento e à de Geocodificação Reversa
+    (privilégio mínimo).
+  - AWS: feito pela Ana (conta, região e acesso ao Bedrock). O agente nunca mexe nisso (regra 2.4).
+  - Viator: pendente. O painel de afiliado pede a URL do site para liberar a chave, então fica para depois do
+    deploy (P10). Até lá, o seller roda sem a Viator.
 
 ### P3 · Ajustes no design
 
@@ -285,7 +292,13 @@ Estado atual: a fundação da pipeline já está pronta (PR #1).
   (RNF12 a RNF15). Testes automatizados usam respostas gravadas.
 - **Como testar sem a AWS:** a API roda localmente; `curl` numa rota paga recebe o HTTP 402 com a oferta, e as
   rotas devolvem dados reais da Viator e da TomTom com as chaves do `.env`.
-- **Pronto quando:** testes verdes e as rotas respondendo localmente com dados reais.
+- **Divisão:** como o P2 pode vir depois, o passo tem duas partes.
+  - **P5a:** todo o código e os testes. Open-Meteo, PTAX, IBGE e Overpass testados com respostas reais gravadas;
+    Viator e TomTom pelo esquema da documentação.
+  - **P5b (depois das chaves do P2):** gravar respostas reais da Viator e da TomTom, ajustar os parsers, rodar a
+    `carga:local viator` e o `curl` com dados reais. Antes, conferir nos termos da Viator se a busca diária por
+    capital é permitida.
+- **Pronto quando:** testes verdes e as rotas respondendo localmente com dados reais (P5b).
 
 ### P6 · Carteira e orçamento
 
@@ -378,6 +391,11 @@ Registre aqui todo problema que custou tempo, para não repetir. A linha mais no
 
 | Data       | O que aconteceu                                                     | Causa                                                                            | Como evitar                                                                        |
 | ---------- | ------------------------------------------------------------------- | -------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| 2026-12-12 | `eslint --fix` removeu casts que o teste precisava e quebrou o `tsc` | a regra `no-unnecessary-type-assertion` olha cada arquivo com tipos diferentes dos do teste | rodar `tsc` depois do `--fix`; se precisar, desligar a regra só no trecho, com o motivo |
+| 2026-12-12 | teste com `fetch` falso chamou a URL errada                          | `archive-api.open-meteo.com` contém `api.open-meteo.com`; o primeiro trecho que bate vence | no `buscarFalso`, pôr o trecho mais específico primeiro                            |
+| 2026-12-12 | o servidor local apagou o que a carga local tinha gravado            | cada processo guardava o estado em memória e regravava o arquivo inteiro         | o repositório em memória relê o arquivo quando a data de modificação muda           |
+| 2026-12-12 | servidor local continuou rodando depois de parado                    | parar o `npx` não para o processo `node` filho                                   | rodar com `node --import tsx` e parar pelo PID do próprio processo                  |
+| 2026-12-12 | Overpass com 502 "at capacity" e zero resultados para capitais       | instância pública sobrecarregada; busca por área do município pesada            | coordenadas da cidade pelo IBGE, busca `around:` e novas tentativas com espera     |
 | 2026-12-12 | `npm install` falhou com `eslint@undefined` (ERESOLVE)               | a versão mais nova tinha menos de 3 dias e o `.npmrc` (`min-release-age=3`) a recusa | escolher versões publicadas há mais de 3 dias (`npm view <pacote> time`)           |
 | 2026-12-12 | `pr-hygiene` com "startup failure"                                  | o GitHub bloqueia `pull_request_target` em repositórios públicos                | usar `pull_request`                                                                |
 | 2026-12-12 | check obrigatório parado em "Expected — Waiting"                    | o ruleset foi importado antes de o check rodar pela primeira vez                 | rodar o check num PR antes de torná-lo obrigatório                                 |

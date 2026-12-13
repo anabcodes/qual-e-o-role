@@ -21,6 +21,10 @@ export const ROTAS_SELLER = [
   { metodo: apigw.HttpMethod.GET, caminho: '/agenda/cotacoes' },
   { metodo: apigw.HttpMethod.GET, caminho: '/bilheteria/cotacoes' },
   { metodo: apigw.HttpMethod.GET, caminho: '/mobilidade/tempo-de-trajeto' },
+  // Gratuitas: as ferramentas do agente para pontos do OSM, clima e "perto de mim" (RF05 a RF07).
+  { metodo: apigw.HttpMethod.GET, caminho: '/pontos' },
+  { metodo: apigw.HttpMethod.GET, caminho: '/clima' },
+  { metodo: apigw.HttpMethod.GET, caminho: '/cidades/proximas' },
 ] as const;
 
 export const ROTAS_BUYER = [

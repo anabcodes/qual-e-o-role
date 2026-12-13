@@ -1,26 +1,41 @@
-// Handlers provisórios: existem para a infra (P4) ter o que empacotar.
-// A lógica de verdade chega no P5. Nenhum deles devolve dado: só "não implementado".
+import { handle } from '@hono/aws-lambda';
+import { cargaOsm, cargaViator, type Resumo } from './carga/rotinas.js';
+import { type Ambiente, configurar } from './config.js';
+import { criarApp, facilitadorHttp } from './http/app.js';
+import { Seller } from './servicos.js';
 
-export interface RespostaHttp {
-  statusCode: number;
-  headers: Record<string, string>;
-  body: string;
+type Manipulador = ReturnType<typeof handle>;
+let manipulador: Promise<Manipulador> | undefined;
+
+async function montar(env: Ambiente): Promise<Manipulador> {
+  const cfg = await configurar(env);
+  const app = criarApp({
+    seller: new Seller(cfg.deps),
+    payTo: cfg.payTo,
+    facilitador: facilitadorHttp(cfg.facilitadorUrl),
+  });
+  return handle(app);
 }
 
-function naoImplementado(parte: string): RespostaHttp {
-  return {
-    statusCode: 501,
-    headers: { 'content-type': 'application/json; charset=utf-8' },
-    body: JSON.stringify({ erro: 'nao_implementado', parte }),
-  };
-}
+/** Rotas HTTP do seller (API Gateway): catálogo, dados gratuitos e as três rotas pagas (x402). */
+export const api: Manipulador = async (evento, contexto) => {
+  manipulador ??= montar(process.env);
+  return (await manipulador)(evento, contexto);
+};
 
-/** Rotas HTTP do seller: catálogo gratuito e as três rotas pagas (x402). */
-export function api(): Promise<RespostaHttp> {
-  return Promise.resolve(naoImplementado('seller/api'));
-}
-
-/** Carga agendada do banco (Viator diária, OSM semanal). */
-export function carga(): Promise<never> {
-  return Promise.reject(new Error('seller/carga: não implementado'));
+/** Carga agendada (EventBridge Scheduler): `{ fonte: 'viator' }` 1×/dia, `{ fonte: 'osm' }` 1×/semana. */
+export async function carga(
+  evento: { fonte?: string },
+  env: Ambiente = process.env,
+): Promise<Resumo> {
+  const cfg = await configurar(env);
+  const base = { repo: cfg.deps.repo, ibge: cfg.deps.ibge, agora: cfg.deps.agora };
+  let resumo: Resumo;
+  if (evento.fonte === 'osm') resumo = await cargaOsm({ ...base, overpass: cfg.overpass });
+  else if (evento.fonte === 'viator') {
+    if (!cfg.deps.viator) throw new Error('carga viator: chave da Viator não configurada');
+    resumo = await cargaViator({ ...base, viator: cfg.deps.viator });
+  } else throw new Error(`carga: fonte desconhecida (${String(evento.fonte)})`);
+  console.info(JSON.stringify({ carga: evento.fonte, ...resumo }));
+  return resumo;
 }

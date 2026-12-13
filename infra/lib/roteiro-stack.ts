@@ -12,6 +12,12 @@ import { Web } from './web.js';
 export interface RoteiroStackProps extends StackProps {
   /** Perfil de inferência do Bedrock usado pelo agente. */
   modelId: string;
+  /** Endereço (0x...) que recebe os pagamentos do seller. Vem do contexto, nunca do repositório. */
+  sellerPayTo: string;
+  /** Facilitador x402 (padrão do cdk.json: o x402.org, só testnet). */
+  facilitadorUrl: string;
+  /** Cota diária da TomTom usada pelo seller (RNF14). */
+  tomtomLimiteDiario: number;
 }
 
 /** Toda a aplicação na AWS. O deploy é manual e só da Ana (P10, RNF10). */
@@ -37,6 +43,9 @@ export class RoteiroStack extends Stack {
       segredos,
       carteira: this.carteira,
       modelId: props.modelId,
+      sellerPayTo: props.sellerPayTo,
+      facilitadorUrl: props.facilitadorUrl,
+      tomtomLimiteDiario: props.tomtomLimiteDiario,
     });
 
     this.api = new Api(this, 'Api', {

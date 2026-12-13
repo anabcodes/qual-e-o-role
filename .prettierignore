@@ -8,3 +8,5 @@ package-lock.json
 *.md
 *.yml
 *.yaml
+# Respostas reais gravadas das APIs: o conteúdo é exatamente o que a API devolveu.
+services/*/test/gravacoes/

@@ -1,7 +1,7 @@
 import { Match, Template } from 'aws-cdk-lib/assertions';
 import { describe, expect, it } from 'vitest';
 import { ROTAS_BUYER, ROTAS_SELLER } from '../lib/api.js';
-import { CONTA, MODEL_ID, REGIAO, montarStack } from './helpers.js';
+import { CONTA, MODEL_ID, PAY_TO, REGIAO, montarStack } from './helpers.js';
 
 interface Declaracao {
   Effect: string;
@@ -113,6 +113,19 @@ describe('Funcoes', () => {
   it('o agente não pode ler os segredos das integrações', () => {
     const roleAgente = idDe(stack.funcoes.buyerAgente.role as never);
     expect(rolesCom('secretsmanager:GetSecretValue')).not.toContain(roleAgente);
+  });
+
+  it('a Api do seller recebe o endereço de pagamento, o facilitador e a cota da TomTom', () => {
+    template.hasResourceProperties('AWS::Lambda::Function', {
+      Handler: 'index.api',
+      Environment: {
+        Variables: Match.objectLike({
+          SELLER_PAY_TO: PAY_TO,
+          FACILITADOR_URL: 'https://x402.org/facilitator',
+          TOMTOM_LIMITE_DIARIO: '2000',
+        }),
+      },
+    });
   });
 });
 

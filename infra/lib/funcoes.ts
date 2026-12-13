@@ -28,6 +28,12 @@ export interface FuncoesProps {
   carteira: Carteira;
   /** Perfil de inferência do Bedrock, ex.: `global.anthropic.claude-opus-5-5`. */
   modelId: string;
+  /** Endereço (0x...) que recebe os pagamentos x402 do seller. */
+  sellerPayTo: string;
+  /** Facilitador x402 que verifica e liquida os pagamentos. */
+  facilitadorUrl: string;
+  /** Consultas por dia à TomTom antes de o RF03 passar para a estimativa (RNF14). */
+  tomtomLimiteDiario: number;
 }
 
 /** As Lambdas do seller e do buyer, cada uma com só as permissões de que precisa. */
@@ -48,11 +54,18 @@ export class Funcoes extends Construct {
     };
 
     // Seller: lê o catálogo e chama as integrações com as chaves do Secrets Manager.
+    // A Api grava o cache da agenda e do clima e o contador da cota da TomTom no catálogo.
     this.sellerApi = this.funcao('SellerApi', 'seller', 'api', {
-      timeout: Duration.seconds(15),
-      environment: { TABELA_CATALOGO: dados.catalogo.tableName, ...segredosEnv },
+      timeout: Duration.seconds(25),
+      environment: {
+        TABELA_CATALOGO: dados.catalogo.tableName,
+        ...segredosEnv,
+        SELLER_PAY_TO: props.sellerPayTo,
+        FACILITADOR_URL: props.facilitadorUrl,
+        TOMTOM_LIMITE_DIARIO: String(props.tomtomLimiteDiario),
+      },
     });
-    dados.catalogo.grantReadData(this.sellerApi);
+    dados.catalogo.grantReadWriteData(this.sellerApi);
 
     this.sellerCarga = this.funcao('SellerCarga', 'seller', 'carga', {
       timeout: Duration.minutes(10),

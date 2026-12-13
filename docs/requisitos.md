@@ -12,10 +12,10 @@ Mudou um comportamento? Atualize este arquivo na mesma branch (regra 9 do [`AGEN
 Para uma atração da Viator, mostra as sessões e os preços num intervalo de datas, para quem tem flexibilidade e quer comparar dias.
 
 - **Entrada:** atração, data inicial e data final (dentro dos próximos 60 dias).
-- **Saída:** para cada data, as sessões com horário, tipo de ingresso e preço "a partir de" por pessoa em reais, mais a data e a hora da última atualização.
-- **Vagas:** só aparecem sessões disponíveis na última atualização. Datas e sessões indisponíveis ou esgotadas são descartadas; datas sem nenhuma sessão não aparecem.
-- **Origem:** banco próprio (RF08), sem chamar a Viator na hora.
-- **Aviso:** "Disponibilidade da última atualização. Confirme antes de comprar."
+- **Saída:** para cada data, as sessões com horário, tipo de ingresso e preço "a partir de" por pessoa em reais, mais a data e a hora da consulta.
+- **Vagas:** só aparecem sessões disponíveis no momento da consulta. Datas e sessões indisponíveis ou esgotadas são descartadas; datas sem nenhuma sessão não aparecem.
+- **Origem:** agenda da Viator consultada na hora, com cache de até 1 hora por atração. O banco não guarda agenda (RF08), para respeitar os termos do nível Basic.
+- **Aviso:** "Disponibilidade no horário da consulta. Confirme antes de comprar."
 
 #### RF02. Bilheteria · `GET /bilheteria/cotacoes`
 
@@ -24,13 +24,13 @@ Para uma atração, uma data e um grupo já escolhidos, mostra as sessões com v
 - **Entrada:** atração, data e composição do grupo por faixa de ingresso (adulto, criança etc.).
 - **Saída:** para cada sessão disponível, o horário, o preço total do grupo em reais, o link de compra da Viator (link de afiliado) e a data e hora da consulta. A quantidade de vagas não é exibida.
 - **Como calcula:** busca a agenda da atração na Viator na hora, mostra os horários disponíveis da data e soma o total do grupo pelos preços de cada faixa. O preço aparece como "estimado; confirmação na finalização da compra".
-- **Se a Viator falhar:** mostra a agenda do banco (RF01) para a data, com o aviso de que não foi possível confirmar agora.
+- **Se a Viator falhar:** usa a agenda do cache do RF01, se houver, com o aviso de que não foi possível confirmar agora e o horário daquela consulta.
 
 #### RF03. Tempo de trajeto · `GET /mobilidade/tempo-de-trajeto`
 
 Estima quanto tempo leva de um ponto do roteiro a outro, conforme o horário e o meio de transporte.
 
-- **Entrada:** origem e destino (coordenadas ou id de atração ou ponto), horário de saída ou de chegada, e meio: carro, a pé ou bicicleta.
+- **Entrada:** origem e destino (coordenadas `lat,lon`, atração `viator:<código>` ou ponto `osm:<id>`), horário de saída ou de chegada, e meio: carro, a pé ou bicicleta.
 - **Saída:** duração, distância, horário previsto de chegada e a fonte (`tomtom` ou `estimativa`).
 - **Horário:** de carro, considera o trânsito típico do dia e do horário. A pé e de bicicleta, o horário não muda o tempo.
 - **Sempre há resposta:** se a TomTom não achar rota, tenta de novo com o ponto ajustado para a via mais próxima. Se ainda falhar, estima: distância em linha reta × 1,35 ÷ velocidade média (5 km/h a pé, 15 km/h de bicicleta, 30 km/h de carro). Nesse caso, mostra "tempo aproximado, sem dados de rota".
@@ -41,7 +41,9 @@ Lista, sem cobrança e sem login, cada rota paga com o preço por chamada, a cob
 
 ### Dados gratuitos
 
-#### RF05. Pontos turísticos gratuitos e atrações fora da Viator
+As rotas gratuitas abaixo são as ferramentas que o agente usa, sem cobrança e sem login.
+
+#### RF05. Pontos turísticos gratuitos e atrações fora da Viator · `GET /pontos`
 
 Lugares do OpenStreetMap que entram no roteiro ao lado das atrações da Viator.
 
@@ -51,25 +53,29 @@ Lugares do OpenStreetMap que entram no roteiro ao lado das atrações da Viator.
 - **Duplicidade:** se um lugar corresponder a uma atração da Viator (mesmo nome e localização próxima), vale a versão da Viator.
 - Podem ser origem ou destino no RF03.
 
-#### RF06. Clima
+#### RF06. Clima · `GET /clima`
 
 Mostra o clima de cada dia ao lado das sessões.
 
 - Datas até 15 dias à frente: previsão do tempo (temperatura e condição: sol, nuvens ou chuva).
 - Datas além de 15 dias: "clima típico do mês", calculado pelo histórico, com essa indicação na tela.
 
-#### RF07. Atrações perto de mim
+#### RF07. Atrações perto de mim · `GET /cidades/proximas`
 
 Com a permissão de localização do navegador, identifica a cidade mais próxima entre as cadastradas e lista as atrações por perto: nome, bairro, distância, etiqueta (gratuito, Viator ou site oficial) e preço "a partir de" quando houver. Sem permissão, pede a cidade.
 
 #### RF08. Carga e atualização do banco
 
-- **Atrações da Viator nas capitais:** até 30 por capital (as com mais avaliações), nas 27 capitais. Capitais com menos entram com o que houver.
-- **Atualização diária:** uma vez por dia, busca a agenda de cada atração, uma por vez (o nível Basic não permite busca em lote), e salva os próximos 60 dias já sem as sessões indisponíveis.
-- **Outras cidades:** quando a pessoa pedir uma cidade ou atração que não está no banco, busca na Viator na hora, salva e inclui na atualização diária.
-- **Limpeza:** atração fora das capitais que ninguém consultar por 30 dias sai da atualização diária.
-- **Dados guardados por atração:** código Viator, nome, cidade, coordenadas e tipos de ingresso. Por sessão: data, horário, preço "a partir de", moeda e data da atualização. Descrições longas, fotos e avaliações não são guardadas.
+O banco guarda só o catálogo. A agenda e os preços são consultados na hora (RF01 e RF02).
+
+- **Cidades:** as 27 capitais, com as coordenadas oficiais do IBGE (centro do município).
+- **Atrações da Viator nas capitais:** até 30 por capital (as com mais avaliações). Capitais com menos entram com o que houver.
+- **Atualização diária do catálogo:** uma vez por dia, uma busca por capital, com pausa entre as chamadas. Detalhes e coordenadas só são buscados para atrações novas, uma por vez (o nível Basic não permite busca em lote).
+- **Outras cidades:** quando a pessoa pedir uma cidade que não está no banco, ela é localizada no IBGE, as atrações são buscadas na Viator na hora, salvas e incluídas nas atualizações.
+- **Limpeza:** cidade fora das capitais que ninguém consultar por 30 dias sai das atualizações.
+- **Dados guardados por atração:** código Viator, nome, cidade, coordenadas, tipos de ingresso e link de compra. Agenda, descrições longas, fotos e avaliações não são guardadas.
 - **OpenStreetMap:** atualização semanal dos pontos (RF05) das capitais e das cidades já consultadas.
+- **Registro:** cada carga guarda a data e as falhas por cidade, que aparecem na cobertura do RF04.
 
 ### Agente (buyer)
 

@@ -104,6 +104,8 @@
     "@aws-cdk/custom-resources:logApiResponseDataPropertyTrueDefault": false,
     "@aws-cdk/customresources:installLatestAwsSdkDefault": false,
     "@aws-cdk/s3-notifications:addS3TrustKeyPolicyForSnsSubscriptions": true,
-    "modelId": "global.anthropic.claude-opus-5-5"
+    "modelId": "global.anthropic.claude-opus-5-5",
+    "facilitadorUrl": "https://x402.org/facilitator",
+    "tomtomLimiteDiario": 2000
   }
 }
