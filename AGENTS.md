@@ -261,11 +261,14 @@ Estado atual: a fundação da pipeline já está pronta (PR #1).
 - **Quem faz:** agente.
 - **Objetivo:** descrever toda a AWS em CDK e provar, sem a AWS, que ela está correta e segura.
 - **O que será feito:**
-  - stacks de Auth (Cognito sem auto-cadastro), Dados (DynamoDB), Carteira (chave KMS `ECC_SECG_P256K1` com
-    `kms:Sign` só para a role de pagamento), Api, Agendador e Web
+  - um stack (`infra/lib/roteiro-stack.ts`) com as partes Auth (Cognito sem auto-cadastro), Dados (DynamoDB),
+    Carteira (chave KMS `ECC_SECG_P256K1` com `kms:Sign` só para a role de pagamento), Segredos, Funções, Api,
+    Agendador e Web
+  - handlers provisórios (501) em `services/`, só para a infra ter o que empacotar
   - cdk-nag no synth e testes de asserção do CDK
   - job `infra` na CI e regras Semgrep de IAM
-- **Regras do passo:** só `cdk synth` e testes. Proibido `deploy`, `bootstrap` e `diff` contra a conta.
+- **Regras do passo:** só o synth e testes. Proibido `deploy`, `bootstrap` e `diff` contra a conta. O agente usa
+  `npm run synth`, que roda o app direto (sem a CLI do CDK) e nunca procura credenciais.
 - **Entrega:** PR com o código da infra.
 - **Pronto quando:** `cdk synth` sem achados do cdk-nag e testes verdes.
 

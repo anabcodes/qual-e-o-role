@@ -8,11 +8,12 @@ O mesmo comando roda localmente e na CI: `npm run check`.
 | ---------------------------- | ------------------------------------------------------ | -------------------------------------------------------------------------------------------- |
 | 1 · Local                    | YAML/JSON válidos, segredos, mensagem de commit, workflows, formatação, lint e tipos, antes do push | [`.pre-commit-config.yaml`](../.pre-commit-config.yaml), [`.editorconfig`](../.editorconfig) |
 | 2 · Portão do PR             | Prettier, ESLint (`strictTypeChecked`), `tsc --noEmit`, Vitest com cobertura ≥ 80% | job `quality` em [`pr.yml`](../.github/workflows/pr.yml)                                     |
+| 2 · Infra (AWS)              | `synth` do CDK com cdk-nag, sem credenciais e sem falar com a AWS | job `infra` em [`pr.yml`](../.github/workflows/pr.yml), testes de asserção em [`infra/test`](../infra/test) |
 | 2 · Título do PR             | Conventional Commits                                   | [`pr-hygiene.yml`](../.github/workflows/pr-hygiene.yml) job `pr-title`                       |
 | 2 · Tamanho do PR            | label `size/*`, só aviso                               | [`pr-hygiene.yml`](../.github/workflows/pr-hygiene.yml) job `pr-size`                        |
 | 2 · Regras de merge          | checks obrigatórios, 1 aprovação, CODEOWNERS, squash   | [`rulesets/main.json`](../.github/rulesets/main.json), [`CODEOWNERS`](../.github/CODEOWNERS) |
 | 3A · Dependências            | PRs agrupados, cooldown, security imediato             | [`dependabot.yml`](../.github/dependabot.yml), [`.npmrc`](../.npmrc), job `dependency-review` |
-| 3C · SAST                    | Semgrep em todo PR, CodeQL                             | job `semgrep`, [`codeql.yml`](../.github/workflows/codeql.yml)                               |
+| 3C · SAST                    | Semgrep em todo PR (com as regras de IAM do projeto), CodeQL | job `semgrep`, [`codeql.yml`](../.github/workflows/codeql.yml)                               |
 | 3C · Segredos                | gitleaks local e na CI                                 | pre-commit `gitleaks`, job `secrets`                                                         |
 | CI como superfície de ataque | actions por SHA, permissões mínimas, sem injeção       | job `workflows` (zizmor), `permissions:` em cada workflow                                    |
 | 4 · Review                   | humano, guiado pelo template                           | [`pull_request_template.md`](../.github/pull_request_template.md)                            |
@@ -24,7 +25,8 @@ Os nomes abaixo são os `context` exigidos pelo ruleset. Renomear um job quebra 
 | Check               | Ferramenta                                  | Bloqueia?             |
 | ------------------- | ------------------------------------------- | --------------------- |
 | `quality`           | Prettier · ESLint · `tsc` · Vitest (cobertura ≥ 80%) | Sim, depois de entrar no ruleset |
-| `semgrep`           | `p/default`                                 | Só severidade `ERROR` |
+| `infra`             | `npm run synth` (CDK + cdk-nag)             | Sim, depois de entrar no ruleset |
+| `semgrep`           | `p/default` + [`.semgrep/`](../.semgrep) (IAM no CDK) | Só severidade `ERROR` |
 | `secrets`           | gitleaks no histórico                       | Sim                   |
 | `workflows`         | zizmor                                      | Sim                   |
 | `dependency-review` | dependência nova com vulnerabilidade        | Só `high` ou acima    |
@@ -36,6 +38,8 @@ Os nomes abaixo são os `context` exigidos pelo ruleset. Renomear um job quebra 
 
 - **Semgrep**: `// nosemgrep: <rule-id>` na linha, com um comentário explicando o porquê.
 - **zizmor**: `# zizmor: ignore[<audit>]` na linha, com justificativa.
+- **cdk-nag**: `Validations.of(construct).acknowledge({ id, reason })` junto do recurso, com o motivo.
+  Um achado sem justificativa derruba o synth e o teste [`nag.test.ts`](../infra/test/nag.test.ts).
 
 Toda exceção passa por review. O `CODEOWNERS` exige dono para `.github/` e para o pre-commit.
 
@@ -49,6 +53,7 @@ Toda exceção passa por review. O `CODEOWNERS` exige dono para `.github/` e par
   `min-release-age=3`, que recusa versões publicadas há menos de 3 dias.
 - Dependabot no npm: minor/patch agrupados por semana, cooldown de 7 dias (14 para major).
   O TypeScript fica abaixo da 6.1 enquanto o `typescript-eslint` não aceitar versões novas.
+  O CDK (`aws-cdk`, `aws-cdk-lib`, `constructs`, `cdk-nag`) sobe num PR só.
 
 ## Ativando no GitHub (uma vez)
 

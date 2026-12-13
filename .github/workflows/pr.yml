@@ -32,6 +32,23 @@ jobs:
       - run: npm run typecheck
       - run: npm test
 
+  # Prova que a infra da AWS está correta sem tocar na AWS: synth local com cdk-nag.
+  # Nenhuma credencial existe neste job; deploy é manual e só da Ana (RNF10).
+  infra:
+    name: infra
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run synth
+
   semgrep:
     name: semgrep
     runs-on: ubuntu-latest
@@ -45,15 +62,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # The project's own rules must still catch their fixtures (.semgrep/*.ts).
+      - run: semgrep --test .semgrep/
       # Everything goes to SARIF and shows up as PR annotations (warning mode)...
-      - run: semgrep scan --metrics=off --config p/default --sarif-output=semgrep.sarif
+      - run: semgrep scan --metrics=off --config p/default --config .semgrep/ --sarif-output=semgrep.sarif
       - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         if: always() && hashFiles('semgrep.sarif') != ''
         with:
           sarif_file: semgrep.sarif
           category: semgrep
       # ...but only ERROR severity blocks the merge.
-      - run: semgrep scan --metrics=off --config p/default --severity ERROR --error
+      - run: semgrep scan --metrics=off --config p/default --config .semgrep/ --severity ERROR --error
 
   secrets:
     name: secrets

@@ -1,0 +1,64 @@
+import { Duration, RemovalPolicy, Validations } from 'aws-cdk-lib';
+import * as cognito from 'aws-cdk-lib/aws-cognito';
+import { Construct } from 'constructs';
+
+/** Login só por convite (RF22, RNF09): ninguém cria conta sozinho. */
+export class Auth extends Construct {
+  readonly userPool: cognito.UserPool;
+  /** Cliente do frontend (SPA): sem segredo, login por SRP. */
+  readonly clienteWeb: cognito.UserPoolClient;
+
+  constructor(scope: Construct, id: string) {
+    super(scope, id);
+
+    this.userPool = new cognito.UserPool(this, 'UserPool', {
+      selfSignUpEnabled: false,
+      signInAliases: { email: true },
+      signInCaseSensitive: false,
+      autoVerify: { email: true },
+      accountRecovery: cognito.AccountRecovery.EMAIL_ONLY,
+      passwordPolicy: {
+        minLength: 12,
+        requireLowercase: true,
+        requireUppercase: true,
+        requireDigits: true,
+        requireSymbols: true,
+        tempPasswordValidity: Duration.days(3),
+      },
+      mfa: cognito.Mfa.OPTIONAL,
+      mfaSecondFactor: { otp: true, sms: false },
+      deletionProtection: true,
+      removalPolicy: RemovalPolicy.RETAIN,
+    });
+
+    this.clienteWeb = this.userPool.addClient('Web', {
+      generateSecret: false,
+      authFlows: { userSrp: true },
+      preventUserExistenceErrors: true,
+      accessTokenValidity: Duration.hours(1),
+      idTokenValidity: Duration.hours(1),
+      refreshTokenValidity: Duration.days(7),
+    });
+
+    Validations.of(this.userPool).acknowledge(
+      {
+        id: 'AwsSolutions-COG2',
+        reason:
+          'MFA por app autenticador fica disponível (opcional). Torná-lo obrigatório é decisão ' +
+          'da Ana: o acesso já é só por convite, para um grupo pequeno.',
+      },
+      {
+        id: 'AwsSolutions-COG3',
+        reason:
+          'A proteção avançada exige o plano Plus do Cognito, que é pago por usuário ativo. ' +
+          'O projeto usa só serviços gratuitos ou de custo mínimo (RNF12).',
+      },
+      {
+        id: 'AwsSolutions-COG8',
+        reason:
+          'Mesmo motivo do COG3: o plano Plus é pago por usuário ativo. O acesso já é só por ' +
+          'convite, com senha forte e MFA opcional.',
+      },
+    );
+  }
+}
