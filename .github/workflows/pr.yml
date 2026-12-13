@@ -66,6 +66,18 @@ jobs:
       - run: semgrep --test .semgrep/
       # Everything goes to SARIF and shows up as PR annotations (warning mode)...
       - run: semgrep scan --metrics=off --config p/default --config .semgrep/ --sarif-output=semgrep.sarif
+      # Achados com `nosemgrep` (exceção justificada no código, regra 2.10 do AGENTS.md) vêm no SARIF
+      # com `suppressions` sem o `kind`, e o GitHub os mostra como alertas abertos. Saem antes do envio.
+      - run: |
+          python3 - <<'PY'
+          import json
+          with open('semgrep.sarif', encoding='utf-8') as f:
+              sarif = json.load(f)
+          for run in sarif['runs']:
+              run['results'] = [r for r in run.get('results', []) if not r.get('suppressions')]
+          with open('semgrep.sarif', 'w', encoding='utf-8') as f:
+              json.dump(sarif, f)
+          PY
       - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         if: always() && hashFiles('semgrep.sarif') != ''
         with:

@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, fstatSync, openSync, readFileSync, writeFileSync } from 'node:fs';
 import type { Atracao, Cidade, Fonte, Ponto, Repositorio } from './repositorio.js';
 
 interface Estado {
@@ -31,14 +31,26 @@ export class RepositorioMemoria implements Repositorio {
 
   /** Relê o arquivo se outro processo (ex.: a carga local) o mudou desde a última leitura. */
   private get estado(): Estado {
-    if (this.arquivo && existsSync(this.arquivo)) {
-      const modificado = statSync(this.arquivo).mtimeMs;
-      if (modificado > this.lidoEm) {
-        this.estadoEmMemoria = {
-          ...vazio(),
-          ...(JSON.parse(readFileSync(this.arquivo, 'utf8')) as Partial<Estado>),
-        };
-        this.lidoEm = modificado;
+    if (this.arquivo) {
+      // Abre uma vez e usa o mesmo descritor para a data e o conteúdo: o arquivo não troca entre
+      // a checagem e a leitura (CodeQL js/file-system-race).
+      let fd: number;
+      try {
+        fd = openSync(this.arquivo, 'r');
+      } catch {
+        return this.estadoEmMemoria; // ainda não existe: nada gravado
+      }
+      try {
+        const modificado = fstatSync(fd).mtimeMs;
+        if (modificado > this.lidoEm) {
+          this.estadoEmMemoria = {
+            ...vazio(),
+            ...(JSON.parse(readFileSync(fd, 'utf8')) as Partial<Estado>),
+          };
+          this.lidoEm = modificado;
+        }
+      } finally {
+        closeSync(fd);
       }
     }
     return this.estadoEmMemoria;
@@ -50,8 +62,13 @@ export class RepositorioMemoria implements Repositorio {
 
   private salvar(): Promise<void> {
     if (this.arquivo) {
-      writeFileSync(this.arquivo, JSON.stringify(this.estadoEmMemoria));
-      this.lidoEm = statSync(this.arquivo).mtimeMs;
+      const fd = openSync(this.arquivo, 'w');
+      try {
+        writeFileSync(fd, JSON.stringify(this.estadoEmMemoria));
+        this.lidoEm = fstatSync(fd).mtimeMs;
+      } finally {
+        closeSync(fd);
+      }
     }
     return Promise.resolve();
   }

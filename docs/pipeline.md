@@ -50,7 +50,7 @@ Toda exceção passa por review. O `CODEOWNERS` exige dono para `.github/` e par
 - Dependabot com grupos e cooldown de 7 dias. Security updates não esperam.
 - Lockfile commitado e `npm ci --ignore-scripts` na CI.
 - [`.npmrc`](../.npmrc): versões exatas, sem scripts de instalação (vetor do worm Shai-Hulud) e
-  `min-release-age=3`, que recusa versões publicadas há menos de 3 dias.
+  `min-release-age=7`, que recusa versões publicadas há menos de 7 dias (o mesmo cooldown do Dependabot).
 - Dependabot no npm: minor/patch agrupados por semana, cooldown de 7 dias (14 para major).
   O TypeScript fica abaixo da 6.1 enquanto o `typescript-eslint` não aceitar versões novas.
   O CDK (`aws-cdk`, `aws-cdk-lib`, `constructs`, `cdk-nag`) sobe num PR só.
