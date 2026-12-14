@@ -2,5 +2,12 @@
   "name": "@projeto/buyer",
   "version": "0.0.0",
   "private": true,
-  "type": "module"
+  "type": "module",
+  "devDependencies": {
+    "@duckdb/node-api": "2.0.1-r.1",
+    "tsx": "4.23.15"
+  },
+  "scripts": {
+    "gerar-cidade": "tsx scripts/gerar-cidade.ts"
+  }
 }

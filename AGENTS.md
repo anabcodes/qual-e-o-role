@@ -265,8 +265,8 @@ Atualize este quadro a cada passo concluído ou mudança de estado, na mesma bra
 | P0 · Produto e requisitos | feito | PR #5 | — |
 | P2 · Acessos e conferências | feito | PR #6 | — |
 | P3 · Design | não começado | — | — |
-| P4 · Infraestrutura (CDK) | em andamento | `feat/p4-infra` | revisão da Ana, PR e `infra` no ruleset |
-| P5 · Lugares e busca grátis | não começado | — | — |
+| P4 · Infraestrutura (CDK) | feito | PR #7 | — |
+| P5 · Lugares e busca grátis | em andamento | `feat/p5-lugares` | revisão da Ana e PR |
 | P6 · Seller | não começado | — | — |
 | P7 · Carteira e orçamento | não começado | — | — |
 | P8 · Agente buyer | não começado | — | — |
@@ -284,9 +284,10 @@ O que foi descoberto num passo e precisa ser feito em outro. Ao concluir um item
 | Ana, GitHub | Pôr o check `infra` como obrigatório no ruleset depois de ele rodar num PR. | P4 |
 | Repositório | O `.github/rulesets/main.json` não lista `quality` nem `infra`, que já são (ou serão) obrigatórios no GitHub: atualizar o arquivo para bater com o ruleset. | P4 |
 | Dependências | Subir o `aws-cdk-lib` para 2.279.0 ou mais nova quando passar do `min-release-age` (a partir de 18/12/2026). Corrige 2 alertas baixos do `minimatch`, que só roda no synth. | P4 |
-| P5 | Enviar os arquivos de cidade para o bucket `BucketCidades` no deploy (por exemplo, um `BucketDeployment` no CDK) e registrar a versão do Overture usada. | P4 |
 | P6 | Trocar o handler provisório do seller (`services/seller/src/handlers.ts`, responde 501). O seller deve recusar subir com o endereço zero (`0x000…000`), que é o placeholder do synth. Usar a tabela `Cache` com o `Expires` da MET Norway. | P4 |
 | P7, P8, P9 | Trocar os handlers provisórios do buyer (`pagamento`, `agente` e `api` em `services/buyer/src/handlers.ts`). | P4 |
+| P8 | As ferramentas grátis do agente usam `buscarLugares`, `localizarPorNome` e `meSurpreenda` (`services/buyer/src/lugares/`). A Lambda do agente lê o arquivo da cidade do bucket (`BUCKET_CIDADES`) uma vez e guarda na memória; fora de uma cidade coberta (`cidadeQueCobre`), avisa que a região não é coberta. O período vem de `periodoDe` (horário de Campo Grande). | P5 |
+| P8 | O Overture tem ruído (por exemplo, condomínios marcados como parque). O agente não deve afirmar o que um lugar é só pelo tipo: para isso existem a Ficha e o Guia. | P5 |
 | P8 | O agente aplica o Guardrail pela versão fixa (`GUARDRAIL_ID` e `GUARDRAIL_VERSAO`). Testar pedidos legítimos em português (comida, bar, balada, esporte) para garantir que os filtros não barram rolês válidos. | P4 |
 | P11 | A Ana precisa de um endereço de carteira para receber os pagamentos do seller (`-c sellerPayTo=0x...`) e passa o contato no deploy (`-c contatoUserAgent=...`). Sem CloudFront, copiar a saída `ConfigLocal` para o `config.json` do site local. | P4 |
 | P11 | Depois do deploy, conferir o Guardrail com frases reais em português: pedidos fora do escopo barrados e rolês normais liberados. Se barrar demais, ajustar os filtros e publicar outra versão. | P4 |
@@ -467,6 +468,7 @@ Registre aqui todo problema que custou tempo, para não repetir. A linha mais no
 
 | Data       | O que aconteceu                                                     | Causa                                                                            | Como evitar                                                                        |
 | ---------- | ------------------------------------------------------------------- | -------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| 2026-12-13 | o script do Overture rodou 10 min sem terminar | com os valores como parâmetros, o DuckDB não usa as estatísticas do Parquet e lê o mundo inteiro | no DuckDB sobre Parquet remoto, pôr os filtros de bbox como literais (vindos só de constantes do código) |
 | 2026-12-13 | uma fonte de dados central teve de sair depois de o código estar pronto | os termos de uso proibiam revender o dado, e o produto vendia esse dado por x402 | ler os termos de cada integração antes de escrever o código (regra 2.6)            |
 | 2026-12-13 | o site pareceu grande demais e os tamanhos foram reduzidos à toa    | o navegador estava com zoom                                                      | conferir o zoom (Ctrl+0) antes de julgar tamanhos; comparar com capturas a 100%    |
 | 2026-12-13 | depois de criar a senha do convite, a tela voltava para o login     | a navegação do react-router é uma transição; limpar o estado antes fez o guarda da rota redirecionar | marcar "pronto" no estado local antes de limpar e navegar                          |

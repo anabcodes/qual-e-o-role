@@ -1,9 +1,10 @@
-import { RemovalPolicy, Stack, Validations } from 'aws-cdk-lib';
+import { RemovalPolicy, Validations } from 'aws-cdk-lib';
 import * as cloudfront from 'aws-cdk-lib/aws-cloudfront';
 import * as origins from 'aws-cdk-lib/aws-cloudfront-origins';
 import * as s3 from 'aws-cdk-lib/aws-s3';
 import * as s3deploy from 'aws-cdk-lib/aws-s3-deployment';
 import { Construct } from 'constructs';
+import { justificarCopiadorDoCdk } from './copiador.js';
 
 /** O config.json que o site lê ao abrir (P10). */
 export interface ConfigDoSite {
@@ -97,34 +98,7 @@ export class Web extends Construct {
       distributionPaths: ['/*'],
     });
 
-    // A cópia é feita por uma Lambda que o próprio CDK cria na raiz do stack (uma só, de uso
-    // interno): ela roda só no deploy, não recebe tráfego e não tem código nosso.
-    const copiador = Stack.of(this).node.children.find((c) =>
-      c.node.id.startsWith('Custom::CDKBucketDeployment'),
-    );
-    if (copiador) {
-      Validations.of(copiador).acknowledge(
-        {
-          id: 'AwsSolutions-IAM4',
-          reason:
-            'Role da Lambda de cópia do CDK: a política gerenciada só permite gravar os ' +
-            'próprios logs no CloudWatch.',
-        },
-        {
-          id: 'AwsSolutions-IAM5',
-          reason:
-            'Permissões geradas pelo CDK para a cópia: ler o asset do site no bucket de ' +
-            'assets, gravar e apagar arquivos só no bucket do site e invalidar o cache do ' +
-            'CloudFront, que não aceita restringir por recurso.',
-        },
-        {
-          id: 'AwsSolutions-L1',
-          reason:
-            'O runtime da Lambda de cópia é escolhido pelo próprio CDK e atualizado junto com ' +
-            'a versão do aws-cdk-lib (o Dependabot cuida disso).',
-        },
-      );
-    }
+    justificarCopiadorDoCdk(this);
     return envio;
   }
 }

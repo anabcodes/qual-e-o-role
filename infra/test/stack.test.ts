@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { MENSAGEM_FORA_DO_ESCOPO, TOPICOS_NEGADOS } from '../lib/guardrail.js';
 import { ORIGEM_LOCAL, QualEORoleStack } from '../lib/stack.js';
 import { App } from 'aws-cdk-lib';
-import { configDeTeste, montarStack } from './helpers.js';
+import { configDeTeste, montarStack, PASTA_DAS_CIDADES } from './helpers.js';
 
 interface Recurso {
   Properties?: Record<string, unknown>;
@@ -79,6 +79,14 @@ describe('stack Qual é o rolê?', () => {
         IgnorePublicAcls: true,
         RestrictPublicBuckets: true,
       },
+    });
+  });
+
+  it('envia os arquivos de cidade para o bucket no deploy (P5)', () => {
+    const t = template();
+    t.resourceCountIs('Custom::CDKBucketDeployment', 1);
+    t.hasResourceProperties('Custom::CDKBucketDeployment', {
+      DestinationBucketName: Match.objectLike({ Ref: Match.stringLikeRegexp('Cidades') }),
     });
   });
 
@@ -189,6 +197,7 @@ describe('stack Qual é o rolê?', () => {
         () =>
           new QualEORoleStack(app, 'SemSite', {
             config: configDeTeste({ cloudfront: true }),
+            pastaDasCidades: PASTA_DAS_CIDADES,
           }),
       ).toThrow('pastaDoSite');
     });

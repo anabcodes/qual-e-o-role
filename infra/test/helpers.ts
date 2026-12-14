@@ -1,6 +1,7 @@
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { App, Validations } from 'aws-cdk-lib';
 import { AwsSolutionsChecks } from 'cdk-nag';
 import { type ConfigDoStack, lerConfig } from '../lib/config.js';
@@ -24,6 +25,11 @@ export function configDeTeste(extra: Partial<ConfigDoStack> = {}): ConfigDoStack
 export const PASTA_DO_SITE = mkdtempSync(join(tmpdir(), 'qual-e-o-role-site-'));
 writeFileSync(join(PASTA_DO_SITE, 'index.html'), '<!doctype html><title>teste</title>');
 
+/** Os arquivos de cidade de verdade, como no deploy. */
+export const PASTA_DAS_CIDADES = fileURLToPath(
+  new URL('../../services/buyer/dados/cidades', import.meta.url),
+);
+
 /**
  * Monta o stack com as mesmas flags do cdk.json. O empacotamento das Lambdas fica de fora
  * (os testes olham o template, não o código); o `npm run synth` empacota de verdade.
@@ -35,6 +41,7 @@ export function montarStack({
   const app = new App({ context: { ...context, 'aws:cdk:bundling-stacks': [] } });
   const stack = new QualEORoleStack(app, 'Teste', {
     config: configDeTeste({ cloudfront }),
+    pastaDasCidades: PASTA_DAS_CIDADES,
     ...(cloudfront && { pastaDoSite: PASTA_DO_SITE }),
     env: { region: REGIAO, ...(!semConta && { account: CONTA }) },
   });

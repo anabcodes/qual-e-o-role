@@ -1,7 +1,9 @@
 import { RemovalPolicy, Validations } from 'aws-cdk-lib';
 import * as dynamodb from 'aws-cdk-lib/aws-dynamodb';
 import * as s3 from 'aws-cdk-lib/aws-s3';
+import * as s3deploy from 'aws-cdk-lib/aws-s3-deployment';
 import { Construct } from 'constructs';
+import { justificarCopiadorDoCdk } from './copiador.js';
 
 /** Tabelas do DynamoDB (sob demanda, sem custo parado) e o bucket dos arquivos de cidade. */
 export class Dados extends Construct {
@@ -35,6 +37,19 @@ export class Dados extends Construct {
         'Bucket privado com arquivos públicos do Overture, lido só pela Lambda do agente. ' +
         'Logs de acesso exigiriam um segundo bucket sem trazer informação útil.',
     });
+  }
+
+  /**
+   * Envia os arquivos de cidade (`*.json.gz`, gerados pelo `gerar-cidade` do buyer) no deploy.
+   * Arquivos que saíram da pasta saem também do bucket.
+   */
+  enviarCidades(pasta: string): s3deploy.BucketDeployment {
+    const envio = new s3deploy.BucketDeployment(this, 'ArquivosDeCidade', {
+      sources: [s3deploy.Source.asset(pasta, { exclude: ['*', '!*.json.gz'] })],
+      destinationBucket: this.cidades as unknown as s3.IBucket,
+    });
+    justificarCopiadorDoCdk(this);
+    return envio;
   }
 
   private tabela(id: string, opcoes: { ttl?: string; reter: boolean }): dynamodb.Table {
