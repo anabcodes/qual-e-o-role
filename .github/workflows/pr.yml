@@ -32,7 +32,22 @@ jobs:
       - run: npm run typecheck
       - run: npm test
 
-  # O job `infra` (synth do CDK com cdk-nag, sem credenciais) volta quando o projeto tiver a pasta infra/.
+  # Prova que a infra da AWS está correta sem tocar na AWS: synth local com cdk-nag.
+  # Nenhuma credencial existe neste job; o deploy é manual e só da Ana (RNF-07).
+  infra:
+    name: infra
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run synth
 
   semgrep:
     name: semgrep

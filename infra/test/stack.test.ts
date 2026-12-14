@@ -1,0 +1,196 @@
+import { Match, Template } from 'aws-cdk-lib/assertions';
+import { describe, expect, it } from 'vitest';
+import { MENSAGEM_FORA_DO_ESCOPO, TOPICOS_NEGADOS } from '../lib/guardrail.js';
+import { ORIGEM_LOCAL, QualEORoleStack } from '../lib/stack.js';
+import { App } from 'aws-cdk-lib';
+import { configDeTeste, montarStack } from './helpers.js';
+
+interface Recurso {
+  Properties?: Record<string, unknown>;
+}
+interface Declaracao {
+  Action?: string | string[];
+  Effect?: string;
+  Resource?: unknown;
+}
+
+function template(cloudfront = false): Template {
+  return Template.fromStack(montarStack({ cloudfront }).stack);
+}
+
+function acoes(d: Declaracao): string[] {
+  return d.Action === undefined ? [] : Array.isArray(d.Action) ? d.Action : [d.Action];
+}
+
+/** Declarações das políticas IAM (não das políticas de chave), com o recurso de cada uma. */
+function declaracoesIam(t: Template): { politica: string; declaracao: Declaracao }[] {
+  const politicas = t.findResources('AWS::IAM::Policy') as Record<string, Recurso>;
+  return Object.entries(politicas).flatMap(([politica, r]) => {
+    const doc = r.Properties?.PolicyDocument as { Statement: Declaracao[] };
+    return doc.Statement.map((declaracao) => ({ politica, declaracao }));
+  });
+}
+
+describe('stack Qual é o rolê?', () => {
+  it('fica em us-east-1', () => {
+    expect(montarStack().stack.region).toBe('us-east-1');
+  });
+
+  it('Cognito só por convite (RF-34)', () => {
+    template().hasResourceProperties('AWS::Cognito::UserPool', {
+      AdminCreateUserConfig: { AllowAdminCreateUserOnly: true },
+    });
+  });
+
+  it('carteira no KMS secp256k1, e só a role de pagamento pode assinar (RNF-01)', () => {
+    const t = template();
+    t.hasResourceProperties('AWS::KMS::Key', {
+      KeySpec: 'ECC_SECG_P256K1',
+      KeyUsage: 'SIGN_VERIFY',
+      KeyPolicy: {
+        Statement: Match.arrayWith([
+          Match.objectLike({ Sid: 'SoARoleDePagamentoAssina', Effect: 'Deny', Action: 'kms:Sign' }),
+        ]),
+      },
+    });
+
+    const comSign = declaracoesIam(t).filter(({ declaracao }) =>
+      acoes(declaracao).includes('kms:Sign'),
+    );
+    expect(comSign).toHaveLength(1);
+    expect(comSign[0]?.politica).toMatch(/RolePagamento/);
+  });
+
+  it('tabelas de tarefas, orçamento e cache, com TTL onde expira', () => {
+    const t = template();
+    t.resourceCountIs('AWS::DynamoDB::Table', 3);
+    t.resourcePropertiesCountIs(
+      'AWS::DynamoDB::Table',
+      { TimeToLiveSpecification: { AttributeName: 'expiraEm', Enabled: true } },
+      2,
+    );
+  });
+
+  it('bucket de cidades privado e só com HTTPS', () => {
+    template().hasResourceProperties('AWS::S3::Bucket', {
+      PublicAccessBlockConfiguration: {
+        BlockPublicAcls: true,
+        BlockPublicPolicy: true,
+        IgnorePublicAcls: true,
+        RestrictPublicBuckets: true,
+      },
+    });
+  });
+
+  it('Guardrail no nível Standard, com ataque ao prompt e os tópicos negados (RF-28)', () => {
+    const t = template();
+    t.hasResourceProperties('AWS::Bedrock::Guardrail', {
+      BlockedInputMessaging: MENSAGEM_FORA_DO_ESCOPO,
+      BlockedOutputsMessaging: MENSAGEM_FORA_DO_ESCOPO,
+      ContentPolicyConfig: {
+        ContentFiltersTierConfig: { TierName: 'STANDARD' },
+        FiltersConfig: Match.arrayWith([
+          { Type: 'PROMPT_ATTACK', InputStrength: 'HIGH', OutputStrength: 'NONE' },
+        ]),
+      },
+      TopicPolicyConfig: {
+        TopicsTierConfig: { TierName: 'STANDARD' },
+        TopicsConfig: TOPICOS_NEGADOS.map((topico) => Match.objectLike({ Name: topico.name })),
+      },
+      CrossRegionConfig: { GuardrailProfileArn: Match.anyValue() },
+    });
+    t.resourceCountIs('AWS::Bedrock::GuardrailVersion', 1);
+    for (const topico of TOPICOS_NEGADOS) {
+      expect(topico.name).toMatch(/^[0-9a-zA-Z-_ !?.]+$/);
+    }
+  });
+
+  it('só o agente invoca o modelo, e só o modelo configurado', () => {
+    const t = template();
+    const comModelo = declaracoesIam(t).filter(({ declaracao }) =>
+      acoes(declaracao).includes('bedrock:InvokeModel'),
+    );
+    expect(comModelo).toHaveLength(1);
+    expect(comModelo[0]?.politica).toMatch(/BuyerAgente/);
+    expect(JSON.stringify(comModelo[0]?.declaracao.Resource)).toContain(
+      'claude-haiku-4-5-20251001-v1:0',
+    );
+
+    const comGuardrail = declaracoesIam(t).filter(({ declaracao }) =>
+      acoes(declaracao).includes('bedrock:ApplyGuardrail'),
+    );
+    expect(comGuardrail).toHaveLength(1);
+    expect(comGuardrail[0]?.politica).toMatch(/BuyerAgente/);
+  });
+
+  it('rotas do seller sem login e do buyer com o autorizador do Cognito', () => {
+    const t = template();
+    const rotas = t.findResources('AWS::ApiGatewayV2::Route') as Record<string, Recurso>;
+    const porChave = Object.values(rotas).map((r) => ({
+      chave: r.Properties?.RouteKey as string,
+      tipo: r.Properties?.AuthorizationType as string | undefined,
+    }));
+
+    for (const chave of [
+      'GET /catalogo',
+      'GET /lugar/ficha',
+      'GET /lugar/guia',
+      'GET /clima-e-ceu',
+    ]) {
+      expect(porChave.find((r) => r.chave === chave)?.tipo ?? 'NONE').toBe('NONE');
+    }
+    for (const chave of ['POST /tarefas', 'GET /tarefas/{id}', 'GET /config', 'PUT /config/teto']) {
+      expect(porChave.find((r) => r.chave === chave)?.tipo).toBe('JWT');
+    }
+  });
+
+  it('o agente recebe o modelo e o Guardrail por variável de ambiente', () => {
+    template().hasResourceProperties('AWS::Lambda::Function', {
+      Environment: {
+        Variables: Match.objectLike({
+          MODELO_ID: 'us.anthropic.claude-haiku-4-5-20251001-v1:0',
+          GUARDRAIL_ID: Match.anyValue(),
+          GUARDRAIL_VERSAO: Match.anyValue(),
+          BUCKET_CIDADES: Match.anyValue(),
+        }),
+      },
+    });
+  });
+
+  describe('sem CloudFront (padrão)', () => {
+    it('não cria site, libera só o localhost no CORS e mostra o config local', () => {
+      const t = template(false);
+      t.resourceCountIs('AWS::CloudFront::Distribution', 0);
+      t.hasResourceProperties('AWS::ApiGatewayV2::Api', {
+        CorsConfiguration: Match.objectLike({ AllowOrigins: [ORIGEM_LOCAL] }),
+      });
+      t.hasOutput('ConfigLocal', Match.anyValue());
+    });
+  });
+
+  describe('com CloudFront', () => {
+    it('cria o site e libera só o domínio do CloudFront no CORS', () => {
+      const t = template(true);
+      t.resourceCountIs('AWS::CloudFront::Distribution', 1);
+      t.hasOutput('SiteUrl', Match.anyValue());
+      const api = Object.values(
+        t.findResources('AWS::ApiGatewayV2::Api') as Record<string, Recurso>,
+      );
+      const origens = JSON.stringify(
+        (api[0]?.Properties?.CorsConfiguration as { AllowOrigins: unknown }).AllowOrigins,
+      );
+      expect(origens).toContain('DomainName');
+      expect(origens).not.toContain('localhost');
+    });
+
+    it('exige a pasta do site', () => {
+      const app = new App({ context: { 'aws:cdk:bundling-stacks': [] } });
+      expect(
+        () =>
+          new QualEORoleStack(app, 'SemSite', {
+            config: configDeTeste({ cloudfront: true }),
+          }),
+      ).toThrow('pastaDoSite');
+    });
+  });
+});

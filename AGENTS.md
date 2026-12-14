@@ -206,9 +206,13 @@ docs/              requisitos e pipeline
 A Ana ainda não tem permissão para o CloudFront. O CDK tem uma opção para publicar com ou sem ele:
 
 ```bash
-cdk deploy                      # padrão: sem CloudFront
-cdk deploy -c cloudfront=true   # quando a permissão sair
+cd infra
+npx cdk deploy -c sellerPayTo=0x... -c contatoUserAgent=...                      # padrão: sem CloudFront
+npx cdk deploy -c sellerPayTo=0x... -c contatoUserAgent=... -c cloudfront=true   # quando a permissão sair
 ```
+
+O endereço que recebe os pagamentos (`sellerPayTo`) e o contato do User-Agent (`contatoUserAgent`) só existem no
+comando da Ana: pela CLI, o deploy recusa seguir sem eles. O `npm run synth` (agente e CI) usa valores fictícios.
 
 - **Sem CloudFront (padrão):** tudo fica na AWS (API Gateway, Lambdas, DynamoDB, KMS, Cognito e Bedrock), menos o
   site.
@@ -259,9 +263,9 @@ Atualize este quadro a cada passo concluído ou mudança de estado, na mesma bra
 | Pipeline (fundação) | feito | PR #1 | — |
 | P1 · Fundação TypeScript | feito | PR #4 | — |
 | P0 · Produto e requisitos | feito | PR #5 | — |
-| P2 · Acessos e conferências | em andamento | `docs/p2-acessos` | revisão da Ana e PR |
+| P2 · Acessos e conferências | feito | PR #6 | — |
 | P3 · Design | não começado | — | — |
-| P4 · Infraestrutura (CDK) | não começado | — | — |
+| P4 · Infraestrutura (CDK) | em andamento | `feat/p4-infra` | revisão da Ana, PR e `infra` no ruleset |
 | P5 · Lugares e busca grátis | não começado | — | — |
 | P6 · Seller | não começado | — | — |
 | P7 · Carteira e orçamento | não começado | — | — |
@@ -270,6 +274,23 @@ Atualize este quadro a cada passo concluído ou mudança de estado, na mesma bra
 | P10 · Frontend | não começado | — | — |
 | P11 · Deploy | não começado | — | só a Ana |
 | P12 · Evidências | não começado | — | — |
+
+### Pendências registradas
+
+O que foi descoberto num passo e precisa ser feito em outro. Ao concluir um item, tire-o daqui na mesma branch.
+
+| Onde | Pendência | Descoberta em |
+| --- | --- | --- |
+| Ana, GitHub | Pôr o check `infra` como obrigatório no ruleset depois de ele rodar num PR. | P4 |
+| Repositório | O `.github/rulesets/main.json` não lista `quality` nem `infra`, que já são (ou serão) obrigatórios no GitHub: atualizar o arquivo para bater com o ruleset. | P4 |
+| Dependências | Subir o `aws-cdk-lib` para 2.279.0 ou mais nova quando passar do `min-release-age` (a partir de 18/12/2026). Corrige 2 alertas baixos do `minimatch`, que só roda no synth. | P4 |
+| P5 | Enviar os arquivos de cidade para o bucket `BucketCidades` no deploy (por exemplo, um `BucketDeployment` no CDK) e registrar a versão do Overture usada. | P4 |
+| P6 | Trocar o handler provisório do seller (`services/seller/src/handlers.ts`, responde 501). O seller deve recusar subir com o endereço zero (`0x000…000`), que é o placeholder do synth. Usar a tabela `Cache` com o `Expires` da MET Norway. | P4 |
+| P7, P8, P9 | Trocar os handlers provisórios do buyer (`pagamento`, `agente` e `api` em `services/buyer/src/handlers.ts`). | P4 |
+| P8 | O agente aplica o Guardrail pela versão fixa (`GUARDRAIL_ID` e `GUARDRAIL_VERSAO`). Testar pedidos legítimos em português (comida, bar, balada, esporte) para garantir que os filtros não barram rolês válidos. | P4 |
+| P11 | A Ana precisa de um endereço de carteira para receber os pagamentos do seller (`-c sellerPayTo=0x...`) e passa o contato no deploy (`-c contatoUserAgent=...`). Sem CloudFront, copiar a saída `ConfigLocal` para o `config.json` do site local. | P4 |
+| P11 | Depois do deploy, conferir o Guardrail com frases reais em português: pedidos fora do escopo barrados e rolês normais liberados. Se barrar demais, ajustar os filtros e publicar outra versão. | P4 |
+| P12 | Incluir na viabilidade econômica o custo do Guardrail no nível Standard (cobrado por texto avaliado) e do perfil entre regiões. | P4 |
 
 ### P1 · Fundação TypeScript
 

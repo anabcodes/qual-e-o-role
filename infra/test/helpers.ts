@@ -1,0 +1,48 @@
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { App, Validations } from 'aws-cdk-lib';
+import { AwsSolutionsChecks } from 'cdk-nag';
+import { type ConfigDoStack, lerConfig } from '../lib/config.js';
+import { QualEORoleStack } from '../lib/stack.js';
+
+export const CONTA = '123456789012';
+export const REGIAO = 'us-east-1';
+export const PAY_TO = '0x000000000000000000000000000000000000dEaD';
+
+const { context } = JSON.parse(readFileSync(new URL('../cdk.json', import.meta.url), 'utf8')) as {
+  context: Record<string, unknown>;
+};
+
+/** A configuração do cdk.json, como no synth, com um endereço de teste. */
+export function configDeTeste(extra: Partial<ConfigDoStack> = {}): ConfigDoStack {
+  return { ...lerConfig((chave) => context[chave], false), sellerPayTo: PAY_TO, ...extra };
+}
+
+/** Um "build" mínimo do site, só para o asset do BucketDeployment existir no teste. */
+export const PASTA_DO_SITE = join(tmpdir(), 'qual-e-o-role-site-de-teste');
+mkdirSync(PASTA_DO_SITE, { recursive: true });
+writeFileSync(join(PASTA_DO_SITE, 'index.html'), '<!doctype html><title>teste</title>');
+
+/**
+ * Monta o stack com as mesmas flags do cdk.json. O empacotamento das Lambdas fica de fora
+ * (os testes olham o template, não o código); o `npm run synth` empacota de verdade.
+ */
+export function montarStack({
+  cloudfront = false,
+  semConta = false,
+}: { cloudfront?: boolean; semConta?: boolean } = {}): { app: App; stack: QualEORoleStack } {
+  const app = new App({ context: { ...context, 'aws:cdk:bundling-stacks': [] } });
+  const stack = new QualEORoleStack(app, 'Teste', {
+    config: configDeTeste({ cloudfront }),
+    ...(cloudfront && { pastaDoSite: PASTA_DO_SITE }),
+    env: { region: REGIAO, ...(!semConta && { account: CONTA }) },
+  });
+  return { app, stack };
+}
+
+/** O mesmo conjunto de regras do bin/app.ts: o teste falha quando o synth falharia. */
+export function comNag(app: App): App {
+  Validations.of(app).addPlugins(new AwsSolutionsChecks(app));
+  return app;
+}
