@@ -1,0 +1,159 @@
+# Requisitos
+
+Versão de 13/12/2026, em revisão pela Ana (passo P0).
+
+## 1. Visão
+
+A pessoa quer sair, mas não sabe o que fazer ou não sabe o que procurar. Ela diz no chat o que está com vontade, ou
+que não sabe, e o agente devolve poucas opções boas e perto, que combinam com a hora, com quem vai e com o tempo. A
+busca no banco de lugares é grátis. Quando uma informação a mais muda a resposta, o agente compra essa informação
+por x402, dentro de um teto por tarefa, e mostra cada compra com o motivo. A tela ajuda quem não sabe por onde começar, com
+categorias e atalhos clicáveis, e mostra os lugares em cartões e no mapa.
+
+## 2. Requisitos funcionais
+
+### Conversa e contexto
+
+| Id | Requisito |
+| --- | --- |
+| RF-01 | A pessoa pode começar a conversa por onde quiser, com texto livre a qualquer momento, como "quero praticar esporte", "me surpreenda" ou "não sei o que quero". |
+| RF-02 | O agente deve tirar da conversa o contexto do pedido: **quando** (agora, daqui a pouco, hoje à noite, outro dia), **quem vai** (sozinho, casal, amigos, família com crianças), **quantas pessoas** e **como vai** (a pé, bicicleta, carro). |
+| RF-03 | Com a localização e mais uma informação (por exemplo, o tipo de rolê ou só "perto de mim"), o agente já deve recomendar. O que faltar segue um padrão (agora, a pé), dito na resposta, e a recomendação melhora conforme a pessoa conta mais. |
+| RF-04 | O agente pergunta só quando a falta impede uma resposta útil, com no máximo 2 perguntas por pedido. |
+| RF-05 | Cada pergunta do agente deve vir com opções clicáveis, além do texto livre. Exemplo: "Que tipo de rolê você quer?" com Comer, Esporte, Cultura, Ar livre, Noite e Com crianças. |
+
+### Tela do chat
+
+| Id | Requisito |
+| --- | --- |
+| RF-06 | Ao abrir o chat, a tela deve mostrar "O que você quer fazer?" com categorias de rolê clicáveis, para dar ideias. |
+| RF-07 | A tela deve ter atalhos que começam a conversa com um clique, como "Me surpreenda" e "Lugares perto de mim". Clicar num atalho ou numa categoria equivale a escrever o pedido. |
+| RF-08 | As informações devem aparecer de forma visual: cada lugar num cartão (nome, tipo, distância e, quando comprados, foto, resumo e clima), com o mapa ao lado. |
+
+### Localização
+
+| Id | Requisito |
+| --- | --- |
+| RF-09 | Ao abrir o site, o frontend deve pedir a posição pela Geolocation API do navegador e usá-la como localização da pessoa. |
+| RF-10 | Se a pessoa negar a permissão ou o navegador não der a posição, o agente deve pedir no chat: "De onde você quer sair?". Ela responde com o nome de um lugar conhecido ("perto do Ibirapuera"), e o agente procura esse nome entre os lugares da cidade. Achou um só: a localização é atualizada e aparece no mapa. Achou vários: mostra as opções para ela clicar. Não achou: pede outro nome ou que marque no mapa. |
+| RF-11 | A pessoa pode mudar a localização a qualquer momento, dizendo no chat ou pelo botão "Mudar localização", que abre o mapa para marcar o ponto com um clique. A nova posição vale para as próximas buscas. |
+
+**Critério de aceite:** o agente nunca chuta uma posição. Sem posição confirmada, ele não busca lugares.
+
+### Busca grátis
+
+| Id    | Requisito                                                                                                                                                                                                                       |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| RF-12 | O sistema deve buscar, no banco de lugares, os lugares dos tipos escolhidos dentro do raio do modo de ir: 2 km a pé, 5 km de bicicleta e 10 km de carro.                                                                         |
+| RF-13 | O resultado deve aparecer no chat e no mapa, com o nome, o tipo e a distância em linha reta de cada lugar.                                                                                                                       |
+| RF-14 | O sistema deve aplicar uma tabela de regras por tipo de lugar, versionada no repositório: período típico (não sugere balada de manhã), companhia (com crianças, tira bar e balada) e tamanho do grupo (grupo grande favorece lugares que comportam mais gente). |
+| RF-15 | Como o banco não tem horário de funcionamento, o período típico só ordena a lista, e todo cartão mostra "confirme o horário". O sistema nunca mostra um horário inventado.                                                          |
+| RF-16 | "Me surpreenda" deve sortear, dentro do raio, um lugar de um tipo raro na cidade.                                                                                                                                                  |
+| RF-17 | O banco de lugares deve cobrir uma lista fixa de cidades, gerada por um script a partir do Overture Maps só com os tipos de lugar que o app usa. Fora dessas cidades, o sistema avisa que a região ainda não é coberta.             |
+
+### Seller (rotas pagas)
+
+| Id    | Requisito                                                                                                                                                         |
+| ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| RF-18 | O seller deve ter três rotas protegidas por x402 v2 na Base Sepolia, com preço fixo em USDC de teste (tabela abaixo).                                              |
+| RF-19 | Sem pagamento, cada rota deve responder HTTP `402` com a oferta (preço, rede, ativo e destinatário). Com pagamento válido, entrega o recurso.                      |
+| RF-20 | O seller deve publicar de graça um catálogo com o preço, a cobertura e a atualização de cada oferta.                                                               |
+| RF-21 | Cada resposta paga deve trazer a fonte, o horário da consulta e os créditos exigidos pela licença (seção 5).                                                       |
+| RF-22 | As rotas do seller e o catálogo não exigem login: qualquer cliente x402 consulta as ofertas e paga.                                                                |
+| RF-23 | Quando a fonte não tem o dado (por exemplo, um lugar sem artigo na Wikipedia), a rota responde que não há informação, sem conteúdo inventado.                       |
+
+| Rota                | Preço (USDC) | O que entrega                                                                                                                                 | Cobertura                                                                                     | Atualização                      |
+| ------------------- | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- | -------------------------------- |
+| `GET /lugar/ficha`  | 0,01         | Ficha objetiva do Wikidata: o que é o lugar, desde quando existe, se é patrimônio ou tombado, site oficial e uma foto com autor e licença.     | Ampla: qualquer lugar com item no Wikidata, inclusive alguns de bairro.                        | Consulta na hora.                |
+| `GET /lugar/guia`   | 0,03         | Guia da Wikipedia em português: resumo do lugar, o que há para ver e fazer, e até 3 fotos do Wikimedia Commons, cada uma com autor e licença.  | Estreita: só lugares com artigo na Wikipedia (parques, praias, mirantes, museus, centros culturais). | Consulta na hora.                |
+| `GET /clima-e-ceu`  | 0,02         | Chuva e temperatura por hora nas próximas 12 h, horário do pôr do sol e fase da lua para a posição do lugar.                                    | Qualquer coordenada; previsão de até 9 dias.                                                   | Conforme o `Expires` da MET Norway. |
+
+A Ficha e o Guia concorrem: os dois respondem "que lugar é esse?". A Ficha é barata e cobre mais lugares. O Guia é
+mais caro e mais rico, mas só existe para lugares conhecidos. O Clima e céu é a informação complementar.
+
+### Agente buyer
+
+| Id    | Requisito                                                                                                                                                                             |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| RF-24 | O agente deve decidir sozinho quais ferramentas chamar, grátis ou pagas, em que ordem e quando parar. Não há sequência fixa no código.                                                  |
+| RF-25 | O agente deve comprar uma informação só quando ela pode mudar a resposta, e escolher entre a Ficha e o Guia conforme o lugar e o saldo.                                                 |
+| RF-26 | O agente deve buscar o Clima e céu por conta própria quando o rolê depende do tempo (praia, trilha, mirante, parque, pôr do sol). Se a previsão indicar chuva, ele confirma com a pessoa antes de trocar a sugestão. |
+| RF-27 | A resposta deve trazer as opções sugeridas, a lista de compras com o motivo de cada uma, os bloqueios e o total gasto. A lista, os bloqueios e o total são montados pelo código, não pelo modelo. |
+| RF-28 | O agente deve atender só pedidos do escopo do produto (rolês, lugares e informações sobre eles). Pedidos fora dele, como escrever código ou perguntas gerais, e tentativas de mudar as instruções pelo chat recebem uma recusa padrão que convida a voltar ao rolê, sem chamar ferramentas pagas e com gasto zero. |
+
+### Orçamento e carteira
+
+| Id    | Requisito                                                                                                                                                                  |
+| ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| RF-29 | Cada pedido da pessoa no chat (uma mensagem ou um clique numa opção) é uma tarefa, com o próprio teto; o gasto de um pedido não passa para o próximo. O teto deve ser definido antes da execução, em "Opções avançadas" ou por CLI. Padrão: 0,05 USDC de teste. Zero desliga as compras. |
+| RF-30 | Só o backend controla o teto. Mensagens do chat e argumentos do modelo não podem alterá-lo.                                                                                  |
+| RF-31 | Antes de assinar, o sistema deve validar a rede, o ativo, o destinatário (seller permitido) e o valor contra o saldo disponível: teto menos gastos confirmados e reservas pendentes. |
+| RF-32 | Quando uma regra barra a compra, a ferramenta devolve "bloqueado" com o motivo, nada é assinado, e o agente replaneja com o que tem.                                           |
+| RF-33 | Cada compra deve ser registrada com reserva, confirmação ou liberação, por tarefa.                                                                                           |
+
+### Acesso
+
+| Id    | Requisito                                                                                                                                                      |
+| ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| RF-34 | O login deve usar o Amazon Cognito, com cadastro público desligado e acesso só por convite.                                                                     |
+| RF-35 | O frontend exige login. As rotas do backend que iniciam tarefas, configuram o teto ou acionam o buyer validam o token de acesso.                                  |
+| RF-36 | Sem token válido, essas rotas respondem `401`, sem criar tarefa nem iniciar compra.                                                                              |
+
+### Créditos
+
+| Id    | Requisito                                                                                                                                                                        |
+| ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| RF-37 | A tela deve mostrar os créditos de cada fonte usada: OpenFreeMap e © colaboradores do OpenStreetMap no mapa, a fonte de cada lugar do Overture, "Dados da MET Norway", e o autor e a licença de cada texto e foto da Wikimedia. |
+
+## 3. Requisitos não funcionais
+
+| Id     | Requisito                                                                                                                                                                       |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| RNF-01 | A chave privada da carteira existe só no AWS KMS (`ECC_SECG_P256K1`, `SIGN_VERIFY`), e só a role de pagamento tem `kms:Sign`. Nunca em variável de ambiente, arquivo, Git, prompt ou log. |
+| RNF-02 | A tarefa é assíncrona: `POST /tarefas` responde `202` com o id, e o frontend consulta `GET /tarefas/{id}` até terminar (limite de 30 s do API Gateway).                          |
+| RNF-03 | Todo dado mostrado vem de uma fonte da seção 5, com o horário da consulta. Mocks e respostas gravadas existem só nos testes.                                                     |
+| RNF-04 | As chamadas à MET Norway e à Wikimedia usam um User-Agent com o nome do app e um contato, e seguem o cache dos termos (na MET Norway: coordenada com até 4 casas, `Expires` e `If-Modified-Since`). O contato fica numa configuração (`.env` local e deploy), nunca no Git. |
+| RNF-05 | Cada tarefa tem um limite de chamadas de ferramentas e de turnos do agente, garantido no código.                                                                                 |
+| RNF-06 | A posição da pessoa é usada só durante a tarefa. O histórico não guarda a coordenada exata.                                                                                      |
+| RNF-07 | O deploy na AWS é manual, nunca por CI/CD. A CI só roda lint, testes e build.                                                                                                    |
+
+## 4. Cenários de aceite
+
+Os cenários usam uma cidade coberta e são repetidos na AWS com o teto configurado fora do chat.
+
+| Cenário                     | Pedido e teto                                                                                                     | Resultado esperado                                                                                                                                                                                 |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Compra útil                 | "Quero ver o pôr do sol hoje com minha namorada, a pé", teto 0,05, perto de um parque conhecido.                   | O agente compra o Guia (0,03), que mostra o que o parque tem, e o Clima e céu (0,02), que confirma o céu e o horário do pôr do sol. A resposta cita o que cada compra mudou. **Variação:** perto só de lugares de bairro sem artigo na Wikipedia, o Guia não atende, e a Ficha (0,01) passa a ser a melhor compra. |
+| Teto insuficiente           | O mesmo pedido, primeiro com teto 0,05 e depois com teto 0,03.                                                    | Com 0,05: compra o Guia e o Clima, total 0,05. Com 0,03: compra o Guia (0,03), e a consulta do Clima (0,02) é bloqueada antes da assinatura, mesmo que a pessoa escreva no chat que autoriza gastar mais. |
+| Dados grátis suficientes    | "Quero jogar boliche com os amigos hoje à noite, vamos de carro", teto 0,05.                                       | O agente responde só com a busca grátis (boliches no raio de 10 km, "confirme o horário") e gasta zero.                                                                                              |
+
+## 5. Fontes e termos de uso
+
+Termos lidos em 13/12/2026 nas páginas oficiais (regra 2.6). Todas permitem uso comercial e cobrar pelo dado
+entregue, e nenhuma pede cadastro ou chave.
+
+| Fonte                                                                                      | Uso                         | Licença                                                  | Obrigações                                                                                                                                     |
+| ------------------------------------------------------------------------------------------ | --------------------------- | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Overture Maps, tema places](https://docs.overturemaps.org/guides/places/)                 | banco de lugares            | CDLA Permissive 2.0, Apache 2.0 ou CC0, conforme a fonte | Crédito à fonte de cada lugar. Sem share-alike.                                                                                                |
+| [OpenFreeMap](https://openfreemap.org/)                                                    | mapa de fundo               | serviço grátis, uso comercial permitido                  | Crédito "OpenFreeMap © OpenMapTiles, dados do OpenStreetMap" (o MapLibre mostra sozinho). Sem garantia de disponibilidade.                       |
+| [Wikidata](https://www.wikidata.org/wiki/Wikidata:Licensing)                               | Ficha do lugar              | CC0                                                      | Nenhuma pela licença; citamos a fonte.                                                                                                         |
+| [Wikipedia](https://foundation.wikimedia.org/wiki/Policy:Terms_of_Use)                     | Guia do lugar               | CC BY-SA 4.0                                             | Crédito e link para o artigo. O texto entregue continua CC BY-SA.                                                                              |
+| [Wikimedia Commons](https://commons.wikimedia.org/wiki/Commons:Reusing_content_outside_Wikimedia) | fotos da Ficha e do Guia | por arquivo; o Commons não aceita licença só NC ou ND     | Autor e licença de cada foto, lidos da página do arquivo.                                                                                      |
+| [APIs da Wikimedia](https://foundation.wikimedia.org/wiki/Policy:Wikimedia_Foundation_User-Agent_Policy) | consultas na hora     | políticas de uso                                         | User-Agent com contato, chamadas em série e cache. Não revender o acesso à API, só o conteúdo.                                                 |
+| [MET Norway](https://api.met.no/doc/TermsOfService)                                        | Clima e céu                 | NLOD 2.0 e CC BY 4.0                                     | "Dados da MET Norway" e aviso de dado processado; User-Agent com contato; até 4 casas na coordenada; `Expires`; menos de 20 consultas/s; só pelo servidor; não parecer serviço do Yr ou do MET. |
+
+**A conferir no P2:** os limites do serviço de consulta do Wikidata e as fotos com pessoas identificáveis no Commons,
+que podem precisar de autorização para uso comercial.
+
+## 6. Fora do escopo
+
+- Encontro com amigos e a localização de outras pessoas.
+- Busca por endereço com número.
+- Horários de funcionamento dos lugares.
+- Cidades baixadas sob demanda.
+- Pagamentos na Base Mainnet (o README traz só a simulação de viabilidade).
+- Pagamento humano por MetaMask.
+
+## 7. Em aberto
+
+- Qual cidade é coberta primeiro.
