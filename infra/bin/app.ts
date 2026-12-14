@@ -25,8 +25,14 @@ if (config.cloudfront && !existsSync(`${pastaDoSite}/index.html`)) {
   throw new Error('Falta o build do site: rode `npm run build -w apps/web` antes do deploy.');
 }
 
+// Os arquivos de cidade vão para o bucket em todo deploy (P5).
+const pastaDasCidades = fileURLToPath(
+  new URL('../../services/buyer/dados/cidades', import.meta.url),
+);
+
 new QualEORoleStack(app, 'QualEORole', {
   config,
+  pastaDasCidades,
   ...(config.cloudfront && { pastaDoSite }),
   env: {
     region: REGIAO,

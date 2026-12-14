@@ -16,6 +16,8 @@ export interface QualEORoleStackProps extends StackProps {
   config: ConfigDoStack;
   /** Pasta com o build do frontend. Obrigatória com `cloudfront`. */
   pastaDoSite?: string;
+  /** Pasta com os arquivos de cidade (`services/buyer/dados/cidades`). */
+  pastaDasCidades: string;
 }
 
 /** Toda a aplicação na AWS. O deploy é manual e só da Ana (P11, RNF-07). */
@@ -33,6 +35,7 @@ export class QualEORoleStack extends Stack {
     const { config } = props;
 
     this.dados = new Dados(this, 'Dados');
+    this.dados.enviarCidades(props.pastaDasCidades);
     this.auth = new Auth(this, 'Auth');
     this.carteira = new Carteira(this, 'Carteira');
     this.guardrail = new Guardrail(this, 'Guardrail');
