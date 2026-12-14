@@ -7,6 +7,7 @@ import { carregarConfig, lerConfigDoSite } from '../src/config.js';
 import { anterioresDe, historicoDe, useConversa, type Fala } from '../src/conversa.js';
 import { consultadoEm, dadoComprado, distancia, hora, usdc } from '../src/formatos.js';
 import { geocodificador } from '../src/geocodificacao.js';
+import { verNoMaps } from '../src/maps.js';
 import { CHAVE_DO_LOCAL, useLocalizacao, useNomeDoLocal } from '../src/localizacao.js';
 import { estaCoberta } from '../src/regiao.js';
 import {
@@ -380,6 +381,19 @@ describe('nome do local (M3)', () => {
     const { result } = renderHook(() => useNomeDoLocal(estado, api, geocodificar));
     expect(result.current).toEqual({});
     expect(api.lugarPerto).not.toHaveBeenCalled();
+  });
+});
+
+describe('links do Google Maps (M4)', () => {
+  const lugar = { nome: 'Bioparque Pantanal', lat: -20.4598, lon: -54.5686 };
+
+  it('busca pelo nome, o endereço e a cidade, e só pelo nome e a cidade sem endereço', () => {
+    expect(verNoMaps({ ...lugar, endereco: 'Av. Afonso Pena, 601' })).toBe(
+      'https://www.google.com/maps/search/?api=1&query=Bioparque+Pantanal%2C+Av.+Afonso+Pena%2C+601%2C+Campo+Grande+-+MS',
+    );
+    expect(verNoMaps(lugar)).toBe(
+      'https://www.google.com/maps/search/?api=1&query=Bioparque+Pantanal%2C+Campo+Grande+-+MS',
+    );
   });
 });
 

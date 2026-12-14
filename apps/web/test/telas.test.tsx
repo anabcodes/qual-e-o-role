@@ -208,6 +208,17 @@ describe('chat', () => {
     within(morada).getByText('Existe desde');
     within(morada).getByText('Site oficial');
     within(morada).getByText('comprada · 0,01');
+    // M4: endereço e os links do Google Maps no cartão.
+    within(morada).getByText('Av. Noroeste, 5140');
+    const verNoMaps = within(morada).getByRole('link', {
+      name: 'Ver Morada dos Baís no Google Maps',
+    });
+    expect(verNoMaps.getAttribute('href')).toBe(
+      'https://www.google.com/maps/search/?api=1&query=Morada+dos+Ba%C3%ADs%2C+Av.+Noroeste%2C+5140%2C+Campo+Grande+-+MS',
+    );
+    expect(verNoMaps.getAttribute('target')).toBe('_blank');
+    expect(verNoMaps.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(within(morada).queryByText('Como chegar')).toBeNull();
     within(screen.getByRole('article', { name: '3. Praça Ary Coelho' })).getByText(
       'Sem item no Wikidata.',
     );
@@ -226,6 +237,18 @@ describe('chat', () => {
     });
     fireEvent.click(await screen.findByRole('button', { name: 'Morada dos Baís' }));
     expect(within(morada).getByRole('button', { pressed: true })).toBeDefined();
+    // M4: a gota selecionada ganha o balão com o endereço e os links do Maps.
+    const mapa = screen.getAllByRole('region', { name: 'Mapa dos lugares' })[0];
+    if (!mapa) throw new Error('sem mapa');
+    const balao = mapa.parentElement?.querySelector('.mapa-balao');
+    expect(balao?.textContent).toContain('Av. Noroeste, 5140');
+    const noBalao = within(balao as HTMLElement).getByRole('link', {
+      name: 'Ver Morada dos Baís no Google Maps',
+    });
+    expect(noBalao.getAttribute('href')).toMatch(
+      /^https:\/\/www\.google\.com\/maps\/search\/\?api=1&/,
+    );
+    expect(mapa.parentElement?.querySelectorAll('.mapa-balao')).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', { name: 'Aproximar' }));
     fireEvent.click(screen.getByRole('button', { name: 'Afastar' }));
     expect(mapas[0]?.zoomIn).toHaveBeenCalled();

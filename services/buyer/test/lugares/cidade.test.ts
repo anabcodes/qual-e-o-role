@@ -77,6 +77,23 @@ describe('montarCidade', () => {
     ]);
   });
 
+  it('guarda o endereço do lugar, sem espaços sobrando, e só quando existe (M4)', () => {
+    const cidade = montarCidade(
+      CAMPO_GRANDE,
+      [
+        linha({ id: 'com', endereco: '  Av. Afonso   Pena, 601 ' }),
+        linha({ id: 'vazio', nome: 'Outro', endereco: '   ' }),
+        linha({ id: 'nulo', nome: 'Mais um', endereco: null }),
+      ],
+      agora,
+    );
+    const porId = new Map(cidade.lugares.map((l) => [l.id, l]));
+    expect(porId.get('com')?.endereco).toBe('Av. Afonso Pena, 601');
+    expect(porId.get('vazio')).not.toHaveProperty('endereco');
+    expect(porId.get('nulo')).not.toHaveProperty('endereco');
+    expect(lerCidade(gravarCidade(cidade))).toEqual(cidade);
+  });
+
   it('descarta categoria fora da tabela, sem nome ou com confiança baixa', () => {
     const cidade = montarCidade(
       CAMPO_GRANDE,
@@ -145,6 +162,11 @@ describe('arquivo da cidade', () => {
       lugares: [{ id: 'x', nome: 'y', tipo: 'bar', lat: 'a', lon: 1, fontes: [] }],
     } as never);
     expect(() => lerCidade(lugarRuim)).toThrow('formato inesperado');
+    const enderecoRuim = gravarCidade({
+      ...montarCidade(CAMPO_GRANDE, [], new Date()),
+      lugares: [{ id: 'x', nome: 'y', tipo: 'bar', lat: 1, lon: 1, endereco: 3, fontes: [] }],
+    } as never);
+    expect(() => lerCidade(enderecoRuim)).toThrow('formato inesperado');
   });
 });
 

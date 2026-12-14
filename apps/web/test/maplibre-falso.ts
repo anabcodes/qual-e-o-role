@@ -41,6 +41,24 @@ class MarcadorFalso {
   }
 }
 
+class PopupFalso {
+  private elemento?: HTMLElement;
+  setLngLat() {
+    return this;
+  }
+  setDOMContent(elemento: HTMLElement) {
+    this.elemento = elemento;
+    return this;
+  }
+  addTo(mapa: MapaFalso) {
+    if (this.elemento) mapa.container.append(this.elemento);
+    return this;
+  }
+  remove() {
+    this.elemento?.remove();
+  }
+}
+
 class LimitesFalsos {
   extend() {
     return this;
@@ -50,6 +68,7 @@ class LimitesFalsos {
 export const maplibreFalso = {
   Map: MapaFalso,
   Marker: MarcadorFalso,
+  Popup: PopupFalso,
   LngLatBounds: LimitesFalsos,
   setWorkerUrl: vi.fn(),
 };

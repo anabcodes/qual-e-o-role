@@ -53,6 +53,8 @@ export interface Lugar {
   tipo: string;
   lat: number;
   lon: number;
+  /** Rua e número, como o Overture traz no próprio lugar (M4); nem todo lugar tem. */
+  endereco?: string;
   fontes: Fonte[];
 }
 
@@ -74,6 +76,8 @@ export interface LinhaOverture {
   confianca: number | null;
   lat: number;
   lon: number;
+  /** O primeiro endereço do lugar (`addresses[1].freeform`), com a mesma licença do lugar. */
+  endereco?: string | null;
   fontes: { dataset: string | null; license: string | null }[];
 }
 
@@ -140,12 +144,14 @@ export function montarCidade(
       }
     }
 
+    const endereco = linha.endereco?.replace(/\s+/g, ' ').trim();
     lugares.push({
       id: linha.id,
       nome,
       tipo: tipo.id,
       lat: arredondar(linha.lat),
       lon: arredondar(linha.lon),
+      ...(endereco && { endereco }),
       fontes: [...fontes.values()],
     });
   }

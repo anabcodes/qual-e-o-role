@@ -1,8 +1,9 @@
 import { dadoComprado, distancia } from '../formatos.js';
+import { verNoMaps } from '../maps.js';
 import type { Ficha, Foto, Guia, LugarDaResposta } from '../tipos.js';
 import { Clima } from './Clima.js';
 import { Creditos, linkSeguro } from './Creditos.js';
-import { IconeRelogio } from './Icones.js';
+import { IconeMapa, IconeRelogio } from './Icones.js';
 
 interface PropsDoCartao {
   lugar: LugarDaResposta;
@@ -149,6 +150,24 @@ function SecaoDoGuia({ dado, nome, preco }: { dado: unknown; nome: string; preco
   );
 }
 
+/** "Ver no Maps", pelo Maps URLs do Google (M4). Abre numa aba nova. */
+export function LinksDoMaps({ lugar }: { lugar: LugarDaResposta }) {
+  return (
+    <div className="links-do-maps">
+      <a
+        className="botao-secundario botao-pequeno"
+        href={verNoMaps(lugar)}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label={`Ver ${lugar.nome} no Google Maps`}
+      >
+        <IconeMapa tamanho={15} />
+        Ver no Maps
+      </a>
+    </div>
+  );
+}
+
 /** Um lugar da resposta: dados grátis do arquivo da cidade e o que foi comprado dele. */
 export function CartaoDeLugar({
   lugar,
@@ -184,6 +203,8 @@ export function CartaoDeLugar({
         </span>
       </button>
       <div className="cartao-corpo">
+        {lugar.endereco !== undefined && <p className="cartao-endereco">{lugar.endereco}</p>}
+        <LinksDoMaps lugar={lugar} />
         <div className="selos">
           <span className="selo selo-horario">
             <IconeRelogio tamanho={13} espessura={2.4} />

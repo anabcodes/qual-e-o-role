@@ -144,7 +144,12 @@ export const RESULTADO = respostaVazia({
   texto: 'Separei 3 lugares perto de você.',
   lugares: [
     lugar('a', 'Parque das Nações Indígenas', { guia: GUIA, clima: CLIMA }),
-    lugar('b', 'Morada dos Baís', { arLivre: false, distanciaKm: 2.4, ficha: FICHA }),
+    lugar('b', 'Morada dos Baís', {
+      arLivre: false,
+      distanciaKm: 2.4,
+      endereco: 'Av. Noroeste, 5140',
+      ficha: FICHA,
+    }),
     lugar('c', 'Praça Ary Coelho', {
       ficha: { encontrado: false, consultadoEm: CONSULTA, motivo: 'Sem item no Wikidata.' },
     }),

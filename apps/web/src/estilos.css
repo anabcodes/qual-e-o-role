@@ -706,6 +706,25 @@ p {
   background: var(--azul-chuva);
   color: var(--azul-texto);
 }
+.cartao-endereco {
+  font-size: 14px;
+  color: var(--texto-2);
+}
+.links-do-maps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.botao-pequeno {
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  color: var(--texto);
+  background: var(--branco);
+}
 .fonte-do-lugar {
   font-size: 12px;
   color: var(--texto-3);
@@ -1025,6 +1044,34 @@ p {
 .mapa-pino-ativo span {
   color: var(--branco);
   font-size: 15px;
+}
+/* Balão do lugar selecionado (M4), no Popup do MapLibre. */
+.mapa-balao-popup .maplibregl-popup-content {
+  padding: 10px 12px;
+  border-radius: 12px;
+  box-shadow: 0 4px 16px rgba(23, 48, 42, 0.18);
+}
+.mapa-balao {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13px;
+  text-align: left;
+}
+.mapa-balao strong {
+  font-size: 14px;
+}
+.mapa-balao-endereco {
+  color: var(--texto-2);
+}
+.mapa-balao-links {
+  margin-top: 6px;
+  display: flex;
+  gap: 12px;
+}
+.mapa-balao-links a {
+  font-weight: 600;
+  color: var(--texto);
 }
 .mapa-marcado {
   display: flex;

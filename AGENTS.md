@@ -244,6 +244,7 @@ pede cadastro nem chave.
 | -------------------------- | ----------------------------------- | ---------------------------------------------------------------------------------------- |
 | Overture Maps (places)     | banco de lugares, gerado por script | CDLA Permissive 2.0, Apache 2.0 ou CC0; crédito à fonte de cada lugar                     |
 | OpenFreeMap                | mapa de fundo                       | grátis, uso comercial permitido, sem garantia; crédito automático no MapLibre             |
+| Google Maps URLs           | "Ver no Maps"                       | sem chave nem cobrança; só links, nada sai do app até a pessoa tocar                       |
 | Wikidata                   | Ficha do lugar                      | CC0                                                                                      |
 | Wikipedia e Commons        | Guia do lugar e fotos               | CC BY-SA 4.0 no texto; autor e licença de cada foto; User-Agent com contato               |
 | MET Norway                 | Clima e céu                         | NLOD 2.0 e CC BY 4.0; User-Agent com contato; até 4 casas na coordenada; `Expires`         |
@@ -289,6 +290,7 @@ O que foi descoberto num passo e precisa ser feito em outro. Ao concluir um item
 
 | Onde | Pendência | Descoberta em |
 | --- | --- | --- |
+| Ana, design | Ajustar o design ao M4: o cartão ganha o endereço (abaixo do tipo e da distância) e o botão "Ver no Maps"; a gota selecionada no mapa ganha um balão com o nome, o endereço e o mesmo link. Sem "Como chegar", por decisão da Ana. No celular, tocar na gota mostra o balão e continua no mapa (antes, voltava para a lista). | M4 |
 | Ana, design | Ajustar o design ao M3: sai a tela "Ainda não chegamos aí" (`ForaRegiao`), que bloqueava o app fora de Campo Grande; no lugar, um aviso que não bloqueia no topo do chat ("O app ainda não cobre São Paulo. Por enquanto, só Campo Grande (MS). Toque em Mudar para escolher um ponto lá."). A pílula ganha textos novos: "Você está perto de **Praça das Araras**" (Campo Grande), "Você está em **Bela Vista, São Paulo**" (fora) e "Saindo de perto de **UFMS**" (local escolhido à mão). O "De onde você sai?" ganha o campo "Digite um lugar conhecido" com a lista de resultados, acima do ponto marcado. | M3 |
 | Ana, design | Ajustar o design ao M1.1: sai o contador "Pergunta N de 2" (fica a pergunta com as opções e, se for sobre chuva, o ícone), e um dado reaproveitado de um pedido anterior aparece numa linha ("Usei a previsão da resposta anterior, consultada às 10h05"), sem o bloco de compras; o texto do agente pode ter nomes de lugar em negrito. | M1.1 |
 | P11 | Depois do deploy do M1.1, conferir no log da Lambda do agente o evento `uso_do_modelo`: `lidosDoCache` acima de zero nos pedidos com várias chamadas e o número de chamadas por pedido. Registrar os números reais no M1.1. | M1.1 |
@@ -499,8 +501,8 @@ O `apps/web/public/config.json` com os valores da AWS fica só no computador da 
 | M1 · Ajustes do prompt de compras | feito | PR #16, no ar | — |
 | M1.1 · Memória das compras na conversa | feito | `feat/m1-1-memoria-compras`, no ar | PR |
 | M2 · Design das melhorias | depois do código | — | a Ana atualiza o artefato com as telas de M3 a M6 |
-| M3 · Localização automática, busca e local lembrado | feito | `feat/m3-localizacao`, no ar | PR |
-| M4 · Endereço e Google Maps no cartão | não começado | — | — |
+| M3 · Localização automática, busca e local lembrado | feito | PR #18, no ar | — |
+| M4 · Endereço e Google Maps no cartão | feito | `feat/m4-endereco-maps`, no ar | PR |
 | M5 · Foto real grátis no cartão | não começado | — | — |
 | M6 · Meus lugares | não começado | — | — |
 
@@ -619,8 +621,9 @@ O `apps/web/public/config.json` com os valores da AWS fica só no computador da 
   - o `gerar-cidade` passa a ler também os endereços (`addresses`) do Overture, com a mesma licença dos lugares, e o
     `Lugar` ganha `endereco`. O script lê só o bucket público do Overture, sem credencial; a Ana pode rodar, se
     preferir;
-  - "Ver no Maps" (`https://www.google.com/maps/search/?api=1&query=<nome, endereço, Campo Grande - MS>`) e "Como
-    chegar" (`https://www.google.com/maps/dir/?api=1&destination=<lat>,<lon>`), pelo Maps URLs do Google, sem chave.
+  - "Ver no Maps" (`https://www.google.com/maps/search/?api=1&query=<nome, endereço, Campo Grande - MS>`), pelo
+    Maps URLs do Google, sem chave, no cartão e no balão da gota do lugar selecionado. O "Como chegar" chegou a
+    ser feito e saiu por decisão da Ana (14/12/2026): fica só o "Ver no Maps".
 - **Regras do passo:** ler os termos do Maps URLs antes de integrar e registrar a conclusão nos requisitos (2.6).
   Deploy: só a Ana.
 - **Pronto quando:** testes verdes, o arquivo da cidade com endereços e os links abrindo o lugar certo no Maps.

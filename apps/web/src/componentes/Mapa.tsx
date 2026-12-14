@@ -2,6 +2,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import * as maplibregl from 'maplibre-gl';
 import urlDoWorker from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { useEffect, useRef } from 'react';
+import { verNoMaps } from '../maps.js';
 import { CENTRO_DA_CIDADE } from '../regiao.js';
 import type { Posicao } from '../tipos.js';
 
@@ -15,6 +16,7 @@ export const ESTILO_DO_MAPA = 'https://tiles.openfreemap.org/styles/liberty';
 export interface PinoDoMapa extends Posicao {
   id: string;
   nome: string;
+  endereco?: string | undefined;
 }
 
 interface PropsDoMapa {
@@ -49,6 +51,55 @@ function elementoDoMarcado(): HTMLElement {
   const externo = document.createElement('div');
   externo.append(marca);
   return externo;
+}
+
+/** A ponta da gota fica na coordenada: o balão se afasta dela conforme o lado em que abre. */
+const DESLOCAMENTO_DO_BALAO = {
+  bottom: [0, -46],
+  'bottom-left': [0, -46],
+  'bottom-right': [0, -46],
+  top: [0, 4],
+  'top-left': [0, 4],
+  'top-right': [0, 4],
+  left: [20, -22],
+  right: [-20, -22],
+  center: [0, 0],
+} satisfies Record<string, [number, number]>;
+
+function link(texto: string, href: string, rotulo: string): HTMLAnchorElement {
+  const a = document.createElement('a');
+  a.href = href;
+  a.target = '_blank';
+  a.rel = 'noopener noreferrer';
+  a.textContent = texto;
+  a.setAttribute('aria-label', rotulo);
+  return a;
+}
+
+/**
+ * O balão em cima da gota do lugar selecionado (M4): nome, endereço e os links do Google Maps.
+ * Montado com textContent: o nome e o endereço vêm de dados de terceiros, nunca viram HTML.
+ */
+function elementoDoBalao(pino: PinoDoMapa): HTMLElement {
+  const balao = document.createElement('div');
+  balao.className = 'mapa-balao';
+  balao.addEventListener('click', (evento) => {
+    evento.stopPropagation();
+  });
+  const nome = document.createElement('strong');
+  nome.textContent = pino.nome;
+  balao.append(nome);
+  if (pino.endereco !== undefined) {
+    const endereco = document.createElement('span');
+    endereco.className = 'mapa-balao-endereco';
+    endereco.textContent = pino.endereco;
+    balao.append(endereco);
+  }
+  const links = document.createElement('span');
+  links.className = 'mapa-balao-links';
+  links.append(link('Ver no Maps', verNoMaps(pino), `Ver ${pino.nome} no Google Maps`));
+  balao.append(links);
+  return balao;
 }
 
 export function Mapa({
@@ -96,7 +147,7 @@ export function Mapa({
   useEffect(() => {
     const atual = mapa.current;
     if (!atual) return;
-    const marcadores: maplibregl.Marker[] = [];
+    const marcadores: { remove: () => unknown }[] = [];
     if (voce) {
       marcadores.push(
         new maplibregl.Marker({ element: elementoDoVoce() })
@@ -131,6 +182,24 @@ export function Mapa({
           .setLngLat([pino.lon, pino.lat])
           .addTo(atual),
       );
+      // O balão do lugar selecionado (M4). O Popup do MapLibre escolhe sozinho o lado em que
+      // cabe, para não cortar na borda do mapa.
+      if (pino.id === selecionado) {
+        marcadores.push(
+          new maplibregl.Popup({
+            closeButton: false,
+            closeOnClick: false,
+            // Abrir o balão não tira o foco de onde a pessoa está (o campo do chat, por exemplo).
+            focusAfterOpen: false,
+            className: 'mapa-balao-popup',
+            maxWidth: '240px',
+            offset: DESLOCAMENTO_DO_BALAO,
+          })
+            .setLngLat([pino.lon, pino.lat])
+            .setDOMContent(elementoDoBalao(pino))
+            .addTo(atual),
+        );
+      }
     });
     return () => {
       for (const marcador of marcadores) marcador.remove();

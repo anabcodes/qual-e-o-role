@@ -33,6 +33,15 @@ describe('buscarLugares', () => {
     expect(resultados.map((r) => r.nome)).toContain('Museu das Culturas Dom Bosco');
   });
 
+  it('leva o endereço do arquivo da cidade, quando o lugar tem (M4)', () => {
+    const resultados = buscarLugares(cidade, { posicao: PARQUE, limite: 500 });
+    const museu = resultados.find((r) => r.nome === 'Museu das Culturas Dom Bosco');
+    expect(museu?.endereco).toBe('Pq. das Nações Indígenas');
+    const semEndereco = resultados.find((r) => r.nome === 'Praça Flamboyant');
+    expect(semEndereco).toBeDefined();
+    expect(semEndereco).not.toHaveProperty('endereco');
+  });
+
   it('o raio muda com o modo de ir', () => {
     const longe = { lat: -20.47, lon: -54.6 };
     const aPe = buscarLugares(cidade, { posicao: longe, limite: 500 });

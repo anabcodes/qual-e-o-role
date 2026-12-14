@@ -24,7 +24,13 @@ export function mensagemDePartida(lugar: string): string {
 const GEOCODIFICAR_PADRAO = geocodificador();
 
 function pinosDe(resposta: Resposta | undefined): PinoDoMapa[] {
-  return (resposta?.lugares ?? []).map(({ id, nome, lat, lon }) => ({ id, nome, lat, lon }));
+  return (resposta?.lugares ?? []).map(({ id, nome, lat, lon, endereco }) => ({
+    id,
+    nome,
+    lat,
+    lon,
+    endereco,
+  }));
 }
 
 export function Principal({
@@ -89,6 +95,19 @@ export function Principal({
       .getElementById(`lugar-${id}`)
       ?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }, []);
+  // Tocar na gota mostra o balão com o endereço e os links do Maps (M4). Na tela larga, o
+  // cartão ao lado também rola até o lugar; na estreita, a pessoa continua no mapa.
+  const selecionarNoMapa = useCallback(
+    (id: string) => {
+      setEscolhido(id);
+      if (larga) {
+        document
+          .getElementById(`lugar-${id}`)
+          ?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+    },
+    [larga],
+  );
 
   const semPosicao = local.estado.tipo === 'negada';
   const enviar = (texto: string, mensagem = texto) => {
@@ -137,7 +156,7 @@ export function Principal({
       voce={posicao}
       pinos={pinos}
       selecionado={selecionado}
-      aoSelecionar={selecionar}
+      aoSelecionar={selecionarNoMapa}
     />
   );
 

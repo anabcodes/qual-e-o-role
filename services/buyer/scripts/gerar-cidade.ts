@@ -45,7 +45,7 @@ const { oeste, sul, leste, norte } = definicao.bbox;
 const url = `s3://overturemaps-us-west-2/release/${VERSAO_OVERTURE}/theme=places/type=place/*`;
 const leitor = await conexao.runAndReadAll(
   `SELECT id, names.primary AS nome, taxonomy.primary AS categoria, confidence AS confianca,
-          bbox.ymin AS lat, bbox.xmin AS lon,
+          bbox.ymin AS lat, bbox.xmin AS lon, addresses[1].freeform AS endereco,
           list_transform(sources, lambda s: {'dataset': s.dataset, 'license': s.license}) AS fontes
      FROM read_parquet('${url}', hive_partitioning = false)
     WHERE bbox.xmin BETWEEN ${String(oeste)} AND ${String(leste)}
