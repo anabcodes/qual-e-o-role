@@ -92,9 +92,30 @@ describe('evento do agente', () => {
       { tarefaId: 'tarefa-123', mensagem: 'oi', teto: 1 },
       { tarefaId: 'tarefa-123', mensagem: 'oi', posicao: { lat: 100, lon: 0 } },
       { tarefaId: 'tarefa-123', mensagem: 'oi', historico: [{ papel: 'sistema', texto: 'x' }] },
+      // Os ids de pedidos anteriores ficam na api: o agente recebe só os dados já lidos.
+      { tarefaId: 'tarefa-123', mensagem: 'oi', anteriores: ['tarefa-001'] },
+      { tarefaId: 'tarefa-123', mensagem: 'oi', compradas: [{ oferta: 'outra', url: 'x' }] },
     ]) {
       expect(lerEvento(invalido)).toBeUndefined();
     }
+  });
+
+  it('aceita os dados comprados em pedidos anteriores (M1.1)', () => {
+    const comprada = {
+      oferta: 'clima',
+      url: 'https://seller.example/clima-e-ceu?lat=-20.46&lon=-54.56',
+      dados: { encontrado: true },
+      consultadoEm: '2026-12-14T12:00:00.000Z',
+    };
+    expect(lerEvento({ tarefaId: 'tarefa-123', mensagem: 'oi', compradas: [comprada] })).toEqual({
+      tarefaId: 'tarefa-123',
+      mensagem: 'oi',
+      compradas: [comprada],
+    });
+    expect(lerEvento({ tarefaId: 'tarefa-123', mensagem: 'oi', compradas: [] })).toEqual({
+      tarefaId: 'tarefa-123',
+      mensagem: 'oi',
+    });
   });
 
   it('o handler recusa evento inválido e exige a configuração', async () => {

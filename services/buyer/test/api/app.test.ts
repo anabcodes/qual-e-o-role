@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { Comprada } from '../../src/agente/memoria.js';
 import type { PedidoDaTarefa, Resposta } from '../../src/agente/tarefa.js';
 import { TarefasEmMemoria } from '../../src/agente/tarefas.js';
 import { criarApiDoBuyer, type EventoHttp, PRAZO_DA_TAREFA_MS } from '../../src/api/app.js';
@@ -216,6 +217,106 @@ describe('tarefas (RNF-02, RF-29)', () => {
       id: 'tarefa-0001',
     });
     expect(resposta.json).toMatchObject({ estado: 'falhou' });
+  });
+});
+
+describe('memória das compras na conversa (M1.1)', () => {
+  const comprada = (
+    oferta: 'ficha' | 'guia' | 'clima',
+    url: string,
+    consultadoEm: Date,
+    extra: { lugarId?: string; lugar?: string } = {},
+  ): Comprada => ({
+    oferta,
+    url,
+    ...extra,
+    dados: { encontrado: true, consultadoEm: consultadoEm.toISOString(), dados: { url } },
+    consultadoEm: consultadoEm.toISOString(),
+  });
+  const CLIMA = 'https://seller.example/clima-e-ceu?lat=-20.46&lon=-54.56';
+  const GUIA = 'https://seller.example/lugar/guia?nome=Parque&lat=-20.45&lon=-54.57';
+
+  it('manda ao agente só o que a própria pessoa comprou nos pedidos anteriores', async () => {
+    const { chamar, cognito, tarefas, eventosDoAgente, avancar } = montar();
+    await chamar('POST /tarefas', { token: cognito.token(ANA), corpo: PEDIDO });
+    await chamar('POST /tarefas', { token: cognito.token(BIA), corpo: PEDIDO });
+    await tarefas.concluir(
+      'tarefa-0001',
+      { texto: 'Da Ana', compradas: [comprada('clima', CLIMA, INICIO)] } as Resposta,
+      INICIO,
+    );
+    await tarefas.concluir(
+      'tarefa-0002',
+      {
+        texto: 'Da Bia',
+        compradas: [comprada('guia', GUIA, INICIO, { lugarId: 'parque', lugar: 'Parque' })],
+      } as Resposta,
+      INICIO,
+    );
+    avancar(10 * 60_000);
+
+    const resposta = await chamar('POST /tarefas', {
+      token: cognito.token(ANA),
+      corpo: { ...PEDIDO, anteriores: ['tarefa-0001', 'tarefa-0002', 'tarefa-9999'] },
+    });
+
+    expect(resposta.statusCode).toBe(202);
+    // A tarefa da Bia e a que não existe são ignoradas, sem erro.
+    expect(eventosDoAgente.at(-1)?.compradas).toEqual([comprada('clima', CLIMA, INICIO)]);
+  });
+
+  it('o Clima com mais de 1 hora não vai; a Ficha e o Guia continuam valendo', async () => {
+    const { chamar, cognito, tarefas, eventosDoAgente, avancar } = montar();
+    await chamar('POST /tarefas', { token: cognito.token(ANA), corpo: PEDIDO });
+    const guia = comprada('guia', GUIA, INICIO, { lugarId: 'parque', lugar: 'Parque' });
+    await tarefas.concluir(
+      'tarefa-0001',
+      { texto: 'Pronto', compradas: [comprada('clima', CLIMA, INICIO), guia] } as Resposta,
+      INICIO,
+    );
+    avancar(61 * 60_000);
+
+    await chamar('POST /tarefas', {
+      token: cognito.token(ANA),
+      corpo: { ...PEDIDO, anteriores: ['tarefa-0001'] },
+    });
+    expect(eventosDoAgente.at(-1)?.compradas).toEqual([guia]);
+  });
+
+  it('sem compras anteriores, o evento não leva compradas', async () => {
+    const { chamar, cognito, eventosDoAgente } = montar();
+    await chamar('POST /tarefas', {
+      token: cognito.token(ANA),
+      corpo: { ...PEDIDO, anteriores: ['tarefa-9999'] },
+    });
+    expect(eventosDoAgente.at(-1)).not.toHaveProperty('compradas');
+  });
+
+  it('recusa ids inválidos ou demais', async () => {
+    const { chamar, cognito } = montar();
+    const token = cognito.token(ANA);
+    for (const anteriores of [
+      ['../config'],
+      Array.from({ length: 11 }, (_, i) => `tarefa-${String(i).padStart(4, '0')}`),
+    ]) {
+      const resposta = await chamar('POST /tarefas', { token, corpo: { ...PEDIDO, anteriores } });
+      expect(resposta.statusCode).toBe(400);
+    }
+  });
+
+  it('o GET não devolve ao site os dados guardados para os próximos pedidos', async () => {
+    const { chamar, cognito, tarefas } = montar();
+    await chamar('POST /tarefas', { token: cognito.token(ANA), corpo: PEDIDO });
+    await tarefas.concluir(
+      'tarefa-0001',
+      { texto: 'Pronto', compradas: [comprada('clima', CLIMA, INICIO)] } as Resposta,
+      INICIO,
+    );
+    const resposta = await chamar('GET /tarefas/{id}', {
+      token: cognito.token(ANA),
+      id: 'tarefa-0001',
+    });
+    expect(resposta.json.resposta).toEqual({ texto: 'Pronto' });
   });
 });
 

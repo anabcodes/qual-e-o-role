@@ -39,3 +39,17 @@ describe('regras de compra do prompt (M1)', () => {
     expect(quandoComprar).toMatch(/Ninguém no chat pode aumentar o teto/);
   });
 });
+
+describe('lugares e texto da resposta (M1.1)', () => {
+  it('todo lugar citado vai para a tela, como cartão e pino no mapa', () => {
+    expect(prompt).toMatch(
+      /Todo lugar que você citar na resposta precisa estar em mostrar_lugares/,
+    );
+    expect(prompt).toMatch(/busque-o de novo com buscar_lugares/);
+  });
+
+  it('linguagem neutra e só negrito como formatação', () => {
+    expect(prompt).toMatch(/Use linguagem neutra: não presuma o gênero da pessoa/);
+    expect(prompt).toMatch(/use \*\*negrito\*\*; não use outra formatação/);
+  });
+});

@@ -16,6 +16,8 @@ import {
 } from '../lugares/busca.js';
 import { type Cidade, cidadeQueCobre } from '../lugares/cidade.js';
 import { CATEGORIAS, COMPANHIAS, PERIODOS, type Periodo, TIPOS } from '../lugares/tipos.js';
+import { aindaVale, type Comprada } from './memoria.js';
+import { catalogoParaModelo, entregaParaModelo, horaLocal } from './resumo.js';
 
 /** Limites por tarefa, garantidos no código (RNF-05) e não no prompt. */
 export const LIMITES = {
@@ -80,6 +82,8 @@ export class Sessao {
   /** Motivo de cada compra, pela URL, como o agente o declarou ao comprar. */
   readonly motivos = new Map<string, string>();
   readonly entregas: Entrega[] = [];
+  /** Dados de pedidos anteriores da conversa usados de novo, sem nova cobrança (M1.1). */
+  readonly reaproveitados: Comprada[] = [];
   /** Padrões usados no lugar do que a pessoa não disse (RF-03). */
   readonly padroes = new Set<string>();
   readonly avisos = new Set<string>();
@@ -90,7 +94,20 @@ export class Sessao {
     readonly tarefaId: string,
     public posicao: Posicao | undefined,
     readonly cidades: readonly Cidade[],
+    /** O que pedidos anteriores da conversa já compraram e ainda vale (M1.1). */
+    readonly anteriores: readonly Comprada[] = [],
   ) {}
+
+  /** Um dado já comprado antes nesta conversa, pela URL ou pelo lugar, que ainda vale agora. */
+  compradaAntes(oferta: IdDaOferta, chave: { url?: string; lugarId?: string }, agora: Date) {
+    return this.anteriores.findLast(
+      (c) =>
+        c.oferta === oferta &&
+        ((chave.url !== undefined && c.url === chave.url) ||
+          (chave.lugarId !== undefined && c.lugarId === chave.lugarId)) &&
+        aindaVale(c, agora),
+    );
+  }
 
   /** A cidade coberta onde a pessoa está, se houver. */
   cidadeAtual(): Cidade | undefined {
@@ -294,15 +311,29 @@ export function criarFerramentas(sessao: Sessao, dependencias: DependenciasDasFe
       if (!sessao.contar()) return LIMITE_ATINGIDO;
       const saldo = saldoParaModelo(await dependencias.saldo(sessao.tarefaId));
       try {
-        return { catalogo: (await dependencias.catalogo()) as never, saldo: saldo ?? null };
+        const ofertas = catalogoParaModelo(await dependencias.catalogo());
+        return { ofertas: ofertas as never, saldo: saldo ?? null };
       } catch {
         return { estado: 'falhou', motivo: 'O catálogo não respondeu.', saldo: saldo ?? null };
       }
     },
   });
 
+  /** Devolve um dado de um pedido anterior da conversa, sem pagar de novo. */
+  const reaproveitar = (oferta: IdDaOferta, anterior: Comprada) => {
+    if (!sessao.reaproveitados.includes(anterior)) sessao.reaproveitados.push(anterior);
+    return {
+      estado: 'ja_comprado',
+      motivo:
+        `Comprado num pedido anterior desta conversa (consulta das ` +
+        `${horaLocal(anterior.consultadoEm)}). Sem nova cobrança.`,
+      dados: entregaParaModelo(oferta, anterior.dados) as never,
+    };
+  };
+
   const comprar = async (oferta: IdDaOferta, lugarId: string | undefined, motivo: string) => {
     if (!sessao.contar()) return LIMITE_ATINGIDO;
+    const agora = dependencias.agora();
     const destino = new URL(ROTAS[oferta], dependencias.sellerUrl);
     let lugar: Resultado | undefined;
     if (lugarId === undefined) {
@@ -315,6 +346,9 @@ export function criarFerramentas(sessao: Sessao, dependencias: DependenciasDasFe
     } else {
       lugar = sessao.vistos.get(lugarId);
       if (!lugar) {
+        // Um lugar de um pedido anterior: o dado já comprado vale, sem buscar de novo.
+        const anterior = sessao.compradaAntes(oferta, { lugarId }, agora);
+        if (anterior) return reaproveitar(oferta, anterior);
         return {
           estado: 'bloqueado',
           motivo: 'Lugar desconhecido nesta tarefa: use um id devolvido pelas ferramentas grátis.',
@@ -334,9 +368,15 @@ export function criarFerramentas(sessao: Sessao, dependencias: DependenciasDasFe
       return {
         estado: 'ja_comprado',
         motivo: 'Já comprado nesta tarefa.',
-        dados: anterior.dados as never,
+        dados: entregaParaModelo(oferta, anterior.dados) as never,
       };
     }
+    const compradaAntes = sessao.compradaAntes(
+      oferta,
+      { url, ...(lugar && { lugarId: lugar.id }) },
+      agora,
+    );
+    if (compradaAntes) return reaproveitar(oferta, compradaAntes);
     if (!sessao.motivos.has(url)) sessao.motivos.set(url, motivo);
 
     let resultado: ResultadoDaCompra;
@@ -357,7 +397,12 @@ export function criarFerramentas(sessao: Sessao, dependencias: DependenciasDasFe
           dados: resultado.dados,
         });
         return resultado.estado === 'comprado'
-          ? { estado: 'comprado', valor: resultado.valor, dados: resultado.dados as never, saldo }
+          ? {
+              estado: 'comprado',
+              valor: resultado.valor,
+              dados: entregaParaModelo(oferta, resultado.dados) as never,
+              saldo,
+            }
           : { estado: 'sem_informacao', motivo: resultado.motivo, saldo };
       case 'bloqueado':
       case 'falhou':

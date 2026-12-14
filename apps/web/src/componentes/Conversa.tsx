@@ -17,18 +17,6 @@ interface PropsDaConversa {
   antes?: ReactNode;
 }
 
-/** Quantas perguntas seguidas o agente fez até a fala `indice`, contando ela. */
-function numeroDaPergunta(falas: readonly Fala[], indice: number): number {
-  let numero = 0;
-  for (let i = indice; i >= 0; i--) {
-    const fala = falas[i];
-    if (!fala || fala.papel === 'pessoa') continue;
-    if (!('resposta' in fala) || !fala.resposta.pergunta) break;
-    numero++;
-  }
-  return numero;
-}
-
 export function Conversa({
   falas,
   esperando,
@@ -62,7 +50,6 @@ export function Conversa({
             <RespostaDoAgente
               key={fala.id}
               resposta={fala.resposta}
-              numeroDaPergunta={numeroDaPergunta(falas, indice)}
               escolhida={seguinte?.papel === 'pessoa' ? seguinte.texto : undefined}
               ativa={indice === falas.length - 1 && !esperando}
               aoResponder={aoResponder}

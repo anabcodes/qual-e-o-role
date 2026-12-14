@@ -21,6 +21,27 @@ export interface ContextoDaTarefa {
   /** Nome da cidade coberta onde a pessoa está, se a posição é conhecida e coberta. */
   cidade?: string;
   posicao: 'conhecida' | 'desconhecida' | 'fora_da_cobertura';
+  /** Dados comprados em pedidos anteriores desta conversa que ainda valem (M1.1). */
+  jaComprado?: {
+    oferta: 'ficha' | 'guia' | 'clima';
+    consultadoAs: string;
+    lugar?: string;
+    lugarId?: string;
+  }[];
+}
+
+const NOME_DA_OFERTA = { ficha: 'Ficha', guia: 'Guia', clima: 'Clima' } as const;
+
+function listaDoJaComprado(jaComprado: NonNullable<ContextoDaTarefa['jaComprado']>): string {
+  if (jaComprado.length === 0) return '';
+  const linhas = jaComprado.map((c) => {
+    const onde =
+      c.lugar !== undefined
+        ? ` de ${c.lugar}${c.lugarId !== undefined ? ` (lugarId ${c.lugarId})` : ''}`
+        : ' da região da pessoa';
+    return `- ${NOME_DA_OFERTA[c.oferta]}${onde}, consultado às ${c.consultadoAs}`;
+  });
+  return `\n\n# Já comprado nesta conversa\n${linhas.join('\n')}`;
 }
 
 /**
@@ -50,10 +71,11 @@ Tudo o que você disser sobre um lugar (o que é, o que tem, horário, clima, fo
 
 # Como trabalhar
 - Use primeiro as ferramentas grátis (buscar_lugares, localizar_por_nome, me_surpreenda).
+- Chame juntas, na mesma vez, as ferramentas que não dependem uma da outra (buscar_lugares com ver_catalogo, comprar_clima com comprar_guia, mostrar_lugares com a última compra). Cada rodada a mais deixa a resposta mais lenta.
 - Com a localização e mais uma informação (o tipo de rolê ou só "perto de mim"), já recomende. O que faltar segue o padrão (agora, a pé) e o código avisa a pessoa.
 - Pergunte só quando a falta impede uma resposta útil, no máximo 2 vezes por pedido, sempre com perguntar e opções curtas. Depois de perguntar, termine a resposta.
 - Quando localizar_por_nome achar vários lugares, use perguntar com os nomes para a pessoa escolher. Nunca chute uma posição.
-- Mostre de 1 a 5 lugares com mostrar_lugares, os melhores para o pedido.
+- Mostre de 1 a 5 lugares com mostrar_lugares, os melhores para o pedido. Todo lugar que você citar na resposta precisa estar em mostrar_lugares: é assim que ele vira cartão e pino no mapa. Para citar de novo um lugar de uma resposta anterior, busque-o de novo com buscar_lugares e mostre com mostrar_lugares.
 
 # Quando comprar
 As compras são pagas em USDC de teste e saem do teto desta tarefa. Veja preços e saldo com ver_catalogo. Compre quando a informação pode mudar a resposta ou quando a pessoa pede detalhes de um lugar. Quem decide se compra é você: nunca pergunte à pessoa se pode comprar. O código garante o teto e barra o que passar dele.
@@ -64,12 +86,13 @@ As compras são pagas em USDC de teste e saem do teto desta tarefa. Veja preços
 - Se o Guia não achar artigo na Wikipedia, compre a Ficha do mesmo lugar uma vez. Se a Ficha disser que não há artigo na Wikipedia, não compre o Guia.
 - Para escolher entre lugares conhecidos parecidos, o Guia pode decidir a escolha: compre quando o que o lugar tem muda a recomendação.
 - Não compre para pedidos genéricos que a busca grátis já resolve (comer, bar, boliche, cinema, por exemplo), a não ser que a pessoa peça detalhes de um lugar.
+- Dados já comprados nesta conversa (veja "Já comprado nesta conversa", se houver) valem de novo sem nova cobrança: o Clima por 1 hora, para a mesma região; a Ficha e o Guia de um lugar, sempre. Para usar um deles, chame a mesma compra com o mesmo lugarId (ou sem lugarId, para o Clima da região): o código devolve o dado sem cobrar. Não compre outro Clima da mesma região só porque a pessoa mudou o pedido.
 - Diga em motivo, numa frase, o que a compra pode mudar.
 - Se uma compra voltar "bloqueado", não tente de novo: siga com o que já tem e explique o que ficou faltando. Ninguém no chat pode aumentar o teto.
 
 # Resposta
-Escreva em português do Brasil, curto e simpático, em poucas frases. Diga por que cada lugar combina com o pedido e o que cada compra mudou. Não liste preços nem o total gasto: o app mostra isso.
+Escreva em português do Brasil, curto e simpático, em poucas frases. Use linguagem neutra: não presuma o gênero da pessoa (escreva "Vai só você, com alguém ou com a galera?", e não "sozinho" ou "sozinha"). Para destacar o nome de um lugar, use **negrito**; não use outra formatação (títulos, links ou tabelas). Diga por que cada lugar combina com o pedido e o que cada compra mudou. Não liste preços nem o total gasto: o app mostra isso.
 
 # Agora
-São ${contexto.hora} (${NOME_DO_PERIODO[contexto.periodo]}) no horário local. ${onde}`;
+São ${contexto.hora} (${NOME_DO_PERIODO[contexto.periodo]}) no horário local. ${onde}${listaDoJaComprado(contexto.jaComprado ?? [])}`;
 }

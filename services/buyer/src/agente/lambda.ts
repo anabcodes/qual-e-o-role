@@ -1,31 +1,25 @@
 import { InvokeCommand, LambdaClient } from '@aws-sdk/client-lambda';
 import { GetObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { BedrockModel } from '@strands-agents/sdk/models/bedrock';
-import { z } from 'zod';
 import type { PedidoDeCompra, ResultadoDaCompra } from '../carteira/compra.js';
 import { OrcamentoDynamo } from '../carteira/orcamento.js';
 import { lerCidade, nomeDoArquivo } from '../lugares/arquivo.js';
 import { type Cidade, CIDADES } from '../lugares/cidade.js';
 import { type ConfigAgente, lerConfigAgente } from './config.js';
 import { type DependenciasDoAgente, executarTarefa, type PedidoDaTarefa } from './tarefa.js';
-import { ESQUEMA_DO_PEDIDO, ID_DA_TAREFA } from './pedido.js';
+import { ESQUEMA_DO_EVENTO } from './pedido.js';
 import { type RepositorioDeTarefas, TarefasDynamo } from './tarefas.js';
 
-/** O evento que a api manda, de forma assíncrona, para a Lambda do agente. */
-const EVENTO = z.strictObject({
-  tarefaId: z.string().regex(ID_DA_TAREFA),
-  ...ESQUEMA_DO_PEDIDO.shape,
-});
-
 export function lerEvento(evento: unknown): PedidoDaTarefa | undefined {
-  const lido = EVENTO.safeParse(evento);
+  const lido = ESQUEMA_DO_EVENTO.safeParse(evento);
   if (!lido.success) return undefined;
-  const { tarefaId, mensagem, posicao, historico } = lido.data;
+  const { tarefaId, mensagem, posicao, historico, compradas } = lido.data;
   return {
     tarefaId,
     mensagem,
     ...(posicao && { posicao }),
     ...(historico && { historico }),
+    ...(compradas && compradas.length > 0 && { compradas }),
   };
 }
 
@@ -101,10 +95,18 @@ export function dependenciasDaAws(config: ConfigAgente): {
         modelId: config.modeloId,
         maxTokens: 1024,
         temperature: 0.2,
+        // Cache do prompt no Bedrock: as definições das ferramentas, o prompt de sistema e a
+        // conversa até a última mensagem são relidos a 10% do preço nas chamadas seguintes da
+        // mesma tarefa (revisão de desempenho do M1.1).
+        cacheConfig: { strategy: 'auto' },
         guardrailConfig: {
           guardrailIdentifier: config.guardrailId,
           guardrailVersion: config.guardrailVersao,
           trace: 'disabled',
+          // O Guardrail avalia só a mensagem nova da pessoa, não a conversa inteira e os
+          // resultados das ferramentas a cada chamada: é cobrado por texto avaliado, e as falas
+          // anteriores já foram avaliadas quando eram a nova.
+          guardLatestUserMessage: true,
         },
       }),
       cidades: cidadesDoBucket(new S3Client({}), config.bucketCidades),
@@ -114,6 +116,9 @@ export function dependenciasDaAws(config: ConfigAgente): {
       extrato: (tarefaId) => orcamento.extrato(tarefaId),
       sellerUrl: config.sellerUrl,
       agora: () => new Date(),
+      registrarUso: (uso) => {
+        console.info(JSON.stringify({ evento: 'uso_do_modelo', ...uso }));
+      },
     },
     tarefas: new TarefasDynamo(config.tabelaTarefas),
   };
