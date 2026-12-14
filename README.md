@@ -1,4 +1,8 @@
-# roteiro-de-viagens
+# Qual é o rolê?
+
+Do "não sei o que fazer" ao rolê decidido, numa conversa: um agente que sugere lugares perto, conforme a hora, quem
+vai e o tempo, e compra por x402 só a informação que muda a resposta. Requisitos em
+[`docs/requisitos.md`](docs/requisitos.md).
 
 > Se não está na pipeline, não é boa prática: é intenção.
 
@@ -8,8 +12,8 @@ A base foi adaptada do repositório
 O mapa completo de cada camada está em [`docs/pipeline.md`](docs/pipeline.md), e as instruções para agentes de
 código estão no [`AGENTS.md`](AGENTS.md).
 
-O projeto em si (seller e buyer com x402) está sendo definido. Por enquanto, o repositório tem só o pipeline e a
-fundação TypeScript.
+O código do produto (seller e buyer com x402) ainda vai ser escrito, passo a passo (seção 6 do `AGENTS.md`). Por
+enquanto, o repositório tem o pipeline, a fundação TypeScript e os requisitos.
 
 ## Estrutura
 
