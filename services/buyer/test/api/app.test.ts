@@ -1,0 +1,281 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { PedidoDaTarefa, Resposta } from '../../src/agente/tarefa.js';
+import { TarefasEmMemoria } from '../../src/agente/tarefas.js';
+import { criarApiDoBuyer, type EventoHttp, PRAZO_DA_TAREFA_MS } from '../../src/api/app.js';
+import { autenticacao } from '../../src/api/autenticacao.js';
+import { OrcamentoEmMemoria } from '../../src/carteira/orcamento.js';
+import { cognitoFalso } from './cognito-falso.js';
+
+const ANA = 'sub-ana';
+const BIA = 'sub-bia';
+const CARTEIRA = '0x1111111111111111111111111111111111111111';
+const INICIO = new Date('2026-12-14T20:00:00Z');
+
+function montar(opcoes: { agenteFalha?: boolean; carteiraFalha?: boolean } = {}) {
+  const cognito = cognitoFalso();
+  const tarefas = new TarefasEmMemoria();
+  const orcamento = new OrcamentoEmMemoria();
+  const eventosDoAgente: PedidoDaTarefa[] = [];
+  const iniciarAgente = vi.fn((evento: PedidoDaTarefa) => {
+    if (opcoes.agenteFalha) return Promise.reject(new Error('Lambda fora do ar'));
+    eventosDoAgente.push(evento);
+    return Promise.resolve();
+  });
+  let agora = INICIO;
+  let ids = 0;
+  const api = criarApiDoBuyer({
+    autenticar: autenticacao(cognito.verificador),
+    tarefas,
+    orcamento,
+    iniciarAgente,
+    enderecoDaCarteira: () =>
+      opcoes.carteiraFalha ? Promise.reject(new Error('KMS')) : Promise.resolve(CARTEIRA),
+    agora: () => agora,
+    novoId: () => `tarefa-${String(++ids).padStart(4, '0')}`,
+  });
+  const chamar = (
+    routeKey: string,
+    opcoesDoPedido: { token?: string; corpo?: unknown; id?: string; base64?: boolean } = {},
+  ) => {
+    const corpo =
+      opcoesDoPedido.corpo === undefined ? undefined : JSON.stringify(opcoesDoPedido.corpo);
+    const evento: EventoHttp = {
+      routeKey,
+      headers:
+        opcoesDoPedido.token === undefined
+          ? {}
+          : { authorization: `Bearer ${opcoesDoPedido.token}` },
+      ...(opcoesDoPedido.id !== undefined && { pathParameters: { id: opcoesDoPedido.id } }),
+      ...(corpo !== undefined && {
+        body: opcoesDoPedido.base64 ? Buffer.from(corpo).toString('base64') : corpo,
+        isBase64Encoded: opcoesDoPedido.base64 === true,
+      }),
+    };
+    return api(evento).then((r) => ({ ...r, json: JSON.parse(r.body) as Record<string, unknown> }));
+  };
+  return {
+    cognito,
+    tarefas,
+    orcamento,
+    iniciarAgente,
+    eventosDoAgente,
+    chamar,
+    avancar: (ms: number) => {
+      agora = new Date(agora.getTime() + ms);
+    },
+  };
+}
+
+const PEDIDO = {
+  mensagem: 'Quero ver o pôr do sol hoje com minha namorada, a pé',
+  posicao: { lat: -20.4612, lon: -54.5634 },
+};
+
+describe('sem token válido: 401 e nada é criado (RF-36)', () => {
+  const ROTAS = ['POST /tarefas', 'GET /tarefas/{id}', 'GET /config', 'PUT /config/teto'];
+
+  it.each(ROTAS)('%s sem token', async (rota) => {
+    const { chamar, tarefas, orcamento, iniciarAgente } = montar();
+    const resposta = await chamar(rota, { corpo: PEDIDO, id: 'tarefa-0001' });
+
+    expect(resposta.statusCode).toBe(401);
+    expect(tarefas.tarefas.size).toBe(0);
+    expect(await orcamento.saldo('tarefa-0001')).toBeUndefined();
+    expect(await orcamento.tetoConfigurado()).toBe(50_000);
+    expect(iniciarAgente).not.toHaveBeenCalled();
+  });
+
+  it('recusa tokens falsos, vencidos, de id, de outro cliente ou de outro emissor', async () => {
+    const { chamar, cognito, tarefas, iniciarAgente } = montar();
+    const agora = Math.floor(Date.now() / 1000);
+    const invalidos = [
+      'nao-e-um-jwt',
+      cognito.tokenDeIntruso(ANA),
+      cognito.token(ANA, { exp: agora - 60 }),
+      cognito.token(ANA, { token_use: 'id' }),
+      cognito.token(ANA, { client_id: 'outro-cliente' }),
+      cognito.token(ANA, { iss: 'https://cognito-idp.us-east-1.amazonaws.com/us-east-1_Outro' }),
+    ];
+    for (const token of invalidos) {
+      const resposta = await chamar('POST /tarefas', { token, corpo: PEDIDO });
+      expect(resposta.statusCode).toBe(401);
+      expect(resposta.json).toEqual({ erro: 'Faça login para continuar.' });
+    }
+    expect(tarefas.tarefas.size).toBe(0);
+    expect(iniciarAgente).not.toHaveBeenCalled();
+  });
+
+  it('o cabeçalho precisa ser "Bearer <jwt>"', async () => {
+    const { cognito } = montar();
+    const autenticar = autenticacao(cognito.verificador);
+    await expect(autenticar(undefined)).resolves.toBeUndefined();
+    await expect(autenticar(cognito.token(ANA))).resolves.toBeUndefined();
+    await expect(autenticar(`Bearer ${cognito.token(ANA)}`)).resolves.toEqual({ id: ANA });
+  });
+});
+
+describe('tarefas (RNF-02, RF-29)', () => {
+  it('POST cria a tarefa, abre o orçamento com o teto atual e dispara o agente', async () => {
+    const { chamar, cognito, tarefas, orcamento, eventosDoAgente } = montar();
+    const resposta = await chamar('POST /tarefas', { token: cognito.token(ANA), corpo: PEDIDO });
+
+    expect(resposta.statusCode).toBe(202);
+    expect(resposta.json).toEqual({ id: 'tarefa-0001', estado: 'em_andamento' });
+    // A tarefa não guarda a mensagem nem a posição (RNF-06).
+    expect(tarefas.tarefas.get('tarefa-0001')).toEqual({
+      id: 'tarefa-0001',
+      dono: ANA,
+      estado: 'em_andamento',
+      criadaEm: INICIO.toISOString(),
+    });
+    expect(await orcamento.saldo('tarefa-0001')).toEqual({
+      teto: 50_000,
+      disponivel: 50_000,
+      reservado: 0,
+      gasto: 0,
+    });
+    // O agente recebe o id criado pela api, e só os campos do pedido.
+    expect(eventosDoAgente).toEqual([{ tarefaId: 'tarefa-0001', ...PEDIDO }]);
+  });
+
+  it('o corpo é validado: nada de id, teto ou campos a mais', async () => {
+    const { chamar, cognito, tarefas, iniciarAgente } = montar();
+    const token = cognito.token(ANA);
+    for (const corpo of [
+      undefined,
+      'texto solto',
+      { mensagem: '' },
+      { ...PEDIDO, tarefaId: 'tarefa-escolhida' },
+      { ...PEDIDO, teto: '10' },
+      { ...PEDIDO, posicao: { lat: 91, lon: 0 } },
+    ]) {
+      const resposta = await chamar('POST /tarefas', { token, corpo });
+      expect(resposta.statusCode).toBe(400);
+    }
+    expect(tarefas.tarefas.size).toBe(0);
+    expect(iniciarAgente).not.toHaveBeenCalled();
+  });
+
+  it('aceita o corpo em base64, como o API Gateway às vezes manda', async () => {
+    const { chamar, cognito } = montar();
+    const resposta = await chamar('POST /tarefas', {
+      token: cognito.token(ANA),
+      corpo: { mensagem: 'Me surpreenda' },
+      base64: true,
+    });
+    expect(resposta.statusCode).toBe(202);
+  });
+
+  it('se o agente não aceita a tarefa, responde 502', async () => {
+    const { chamar, cognito } = montar({ agenteFalha: true });
+    const resposta = await chamar('POST /tarefas', { token: cognito.token(ANA), corpo: PEDIDO });
+    expect(resposta.statusCode).toBe(502);
+  });
+
+  it('GET mostra a tarefa só para quem pediu, em andamento e depois concluída', async () => {
+    const { chamar, cognito, tarefas } = montar();
+    await chamar('POST /tarefas', { token: cognito.token(ANA), corpo: PEDIDO });
+
+    const daAna = await chamar('GET /tarefas/{id}', {
+      token: cognito.token(ANA),
+      id: 'tarefa-0001',
+    });
+    expect(daAna.statusCode).toBe(200);
+    expect(daAna.json).toMatchObject({ id: 'tarefa-0001', estado: 'em_andamento' });
+    expect(daAna.headers['cache-control']).toBe('no-store');
+
+    const daBia = await chamar('GET /tarefas/{id}', {
+      token: cognito.token(BIA),
+      id: 'tarefa-0001',
+    });
+    expect(daBia.statusCode).toBe(404);
+    for (const id of ['tarefa-9999', '../config', '']) {
+      const resposta = await chamar('GET /tarefas/{id}', { token: cognito.token(ANA), id });
+      expect(resposta.statusCode).toBe(404);
+    }
+
+    const resposta = { texto: 'Pronto' } as Resposta;
+    await tarefas.concluir('tarefa-0001', resposta, INICIO);
+    const concluida = await chamar('GET /tarefas/{id}', {
+      token: cognito.token(ANA),
+      id: 'tarefa-0001',
+    });
+    expect(concluida.json).toMatchObject({
+      estado: 'concluida',
+      concluidaEm: INICIO.toISOString(),
+      resposta: { texto: 'Pronto' },
+    });
+  });
+
+  it('uma tarefa sem resposta depois do prazo do agente conta como falha', async () => {
+    const { chamar, cognito, avancar } = montar();
+    await chamar('POST /tarefas', { token: cognito.token(ANA), corpo: PEDIDO });
+    avancar(PRAZO_DA_TAREFA_MS + 1);
+    const resposta = await chamar('GET /tarefas/{id}', {
+      token: cognito.token(ANA),
+      id: 'tarefa-0001',
+    });
+    expect(resposta.json).toMatchObject({ estado: 'falhou' });
+  });
+});
+
+describe('configuração do teto (RF-29, RF-30)', () => {
+  it('GET /config mostra o teto, o padrão, o máximo e a carteira', async () => {
+    const { chamar, cognito } = montar();
+    const resposta = await chamar('GET /config', { token: cognito.token(ANA) });
+    expect(resposta.json).toEqual({
+      teto: '0.05',
+      tetoPadrao: '0.05',
+      tetoMaximo: '1',
+      carteira: CARTEIRA,
+      rede: 'Base Sepolia',
+    });
+  });
+
+  it('sem o KMS, o GET /config mostra o teto e a carteira vazia', async () => {
+    const { chamar, cognito } = montar({ carteiraFalha: true });
+    const resposta = await chamar('GET /config', { token: cognito.token(ANA) });
+    expect(resposta.json).toMatchObject({ teto: '0.05', carteira: null });
+  });
+
+  it('PUT muda o teto das próximas tarefas; as abertas mantêm o delas', async () => {
+    const { chamar, cognito, orcamento } = montar();
+    const token = cognito.token(ANA);
+    await chamar('POST /tarefas', { token, corpo: PEDIDO });
+
+    const resposta = await chamar('PUT /config/teto', { token, corpo: { teto: '0.03' } });
+    expect(resposta.statusCode).toBe(200);
+    expect(resposta.json).toEqual({ teto: '0.03' });
+
+    await chamar('POST /tarefas', { token, corpo: PEDIDO });
+    expect((await orcamento.saldo('tarefa-0001'))?.teto).toBe(50_000);
+    expect((await orcamento.saldo('tarefa-0002'))?.teto).toBe(30_000);
+
+    // Zero desliga as compras.
+    expect((await chamar('PUT /config/teto', { token, corpo: { teto: '0' } })).statusCode).toBe(
+      200,
+    );
+    expect(await orcamento.tetoConfigurado()).toBe(0);
+  });
+
+  it('PUT recusa teto inválido, acima do máximo ou com campos a mais', async () => {
+    const { chamar, cognito, orcamento } = montar();
+    const token = cognito.token(ANA);
+    for (const corpo of [
+      { teto: 'abc' },
+      { teto: '-1' },
+      { teto: '0.0000001' },
+      { teto: '1.5' },
+      { teto: 0.05 },
+      { teto: '0.05', tarefaId: 'tarefa-0001' },
+    ]) {
+      expect((await chamar('PUT /config/teto', { token, corpo })).statusCode).toBe(400);
+    }
+    expect(await orcamento.tetoConfigurado()).toBe(50_000);
+  });
+
+  it('rota desconhecida responde 404', async () => {
+    const { chamar, cognito } = montar();
+    expect((await chamar('DELETE /config', { token: cognito.token(ANA) })).statusCode).toBe(404);
+  });
+});

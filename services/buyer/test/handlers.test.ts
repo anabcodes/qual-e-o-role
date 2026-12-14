@@ -2,9 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { agente, api, pagamento } from '../src/handlers.js';
 
 describe('handlers do buyer', () => {
-  it('a api responde 501 até o P9', async () => {
-    const resposta = await api();
-    expect(resposta.statusCode).toBe(501);
+  it('a api exige a configuração do ambiente', async () => {
+    await expect(api({ routeKey: 'GET /config' })).rejects.toThrow('não configurada');
   });
 
   it('o agente recusa um evento inválido antes de ler a configuração', async () => {

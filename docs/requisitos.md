@@ -85,7 +85,7 @@ mais caro e mais rico, mas só existe para lugares conhecidos. O Clima e céu é
 
 | Id    | Requisito                                                                                                                                                                  |
 | ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| RF-29 | Cada pedido da pessoa no chat (uma mensagem ou um clique numa opção) é uma tarefa, com o próprio teto; o gasto de um pedido não passa para o próximo. O teto deve ser definido antes da execução, em "Opções avançadas" ou por CLI. Padrão: 0,05 USDC de teste. Zero desliga as compras. |
+| RF-29 | Cada pedido da pessoa no chat (uma mensagem ou um clique numa opção) é uma tarefa, com o próprio teto; o gasto de um pedido não passa para o próximo. O teto deve ser definido antes da execução, em "Opções avançadas" ou por CLI. Padrão: 0,05 USDC de teste. Zero desliga as compras. Pela tela, o teto vai de 0 a 1 USDC de teste. |
 | RF-30 | Só o backend controla o teto. Mensagens do chat e argumentos do modelo não podem alterá-lo.                                                                                  |
 | RF-31 | Antes de assinar, o sistema deve validar a rede, o ativo, o destinatário (seller permitido) e o valor contra o saldo disponível: teto menos gastos confirmados e reservas pendentes. |
 | RF-32 | Quando uma regra barra a compra, a ferramenta devolve "bloqueado" com o motivo, nada é assinado, e o agente replaneja com o que tem.                                           |
@@ -110,7 +110,7 @@ mais caro e mais rico, mas só existe para lugares conhecidos. O Clima e céu é
 | Id     | Requisito                                                                                                                                                                       |
 | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | RNF-01 | A chave privada da carteira existe só no AWS KMS (`ECC_SECG_P256K1`, `SIGN_VERIFY`), e só a role de pagamento tem `kms:Sign`. Nunca em variável de ambiente, arquivo, Git, prompt ou log. |
-| RNF-02 | A tarefa é assíncrona: `POST /tarefas` responde `202` com o id, e o frontend consulta `GET /tarefas/{id}` até terminar (limite de 30 s do API Gateway).                          |
+| RNF-02 | A tarefa é assíncrona: `POST /tarefas` responde `202` com o id, e o frontend consulta `GET /tarefas/{id}` até terminar (limite de 30 s do API Gateway). Sem resposta em 6 minutos, a tarefa conta como falha. Só quem criou a tarefa consegue lê-la.                          |
 | RNF-03 | Todo dado mostrado vem de uma fonte da seção 5, com o horário da consulta. Mocks e respostas gravadas existem só nos testes.                                                     |
 | RNF-04 | As chamadas à MET Norway e à Wikimedia usam um User-Agent com o nome do app e um contato, e seguem o cache dos termos (na MET Norway: coordenada com até 4 casas, `Expires` e `If-Modified-Since`). O contato fica numa configuração (`.env` local e deploy), nunca no Git. |
 | RNF-05 | Cada tarefa tem um limite de chamadas de ferramentas e de turnos do agente, garantido no código.                                                                                 |

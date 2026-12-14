@@ -1,15 +1,38 @@
 import { ConditionalCheckFailedException, DynamoDBClient } from '@aws-sdk/client-dynamodb';
-import { DynamoDBDocumentClient, UpdateCommand } from '@aws-sdk/lib-dynamodb';
+import {
+  DynamoDBDocumentClient,
+  GetCommand,
+  PutCommand,
+  UpdateCommand,
+} from '@aws-sdk/lib-dynamodb';
 import type { Resposta } from './tarefa.js';
 
+export type EstadoDaTarefa = 'em_andamento' | 'concluida';
+
 /**
- * Onde a Lambda do agente grava o resultado. A api (P9) cria o item da tarefa antes de chamar
- * o agente (`pk = tarefa#<id>`, `sk = tarefa`, com o dono e o `expiraEm`) e lê este resultado
- * no `GET /tarefas/{id}`. A posição da pessoa nunca é gravada (RNF-06).
+ * Uma tarefa (cada pedido da pessoa, RF-29). A api cria; o agente conclui com a resposta. Não
+ * guarda a mensagem nem a posição da pessoa (RNF-06): elas vão só no evento para o agente.
  */
+export interface Tarefa {
+  id: string;
+  /** O `sub` do Cognito de quem pediu: só essa pessoa lê a tarefa. */
+  dono: string;
+  estado: EstadoDaTarefa;
+  criadaEm: string;
+  concluidaEm?: string;
+  resposta?: Resposta;
+}
+
 export interface RepositorioDeTarefas {
+  /** Cria a tarefa em andamento. Falha se o id já existe. */
+  criar(tarefa: Pick<Tarefa, 'id' | 'dono' | 'criadaEm'>, expiraEm: Date): Promise<void>;
+  ler(tarefaId: string): Promise<Tarefa | undefined>;
+  /** Grava a resposta do agente. Só numa tarefa que a api criou. */
   concluir(tarefaId: string, resposta: Resposta, agora: Date): Promise<void>;
 }
+
+/** Quanto tempo uma tarefa fica na tabela antes de o TTL do DynamoDB apagar. */
+export const VALIDADE_DA_TAREFA_DIAS = 7;
 
 export const chaveDaTarefa = (tarefaId: string) => ({ pk: `tarefa#${tarefaId}`, sk: 'tarefa' });
 
@@ -23,6 +46,43 @@ export class TarefasDynamo implements RepositorioDeTarefas {
     this.documentos = DynamoDBDocumentClient.from(cliente, {
       marshallOptions: { removeUndefinedValues: true },
     });
+  }
+
+  async criar(tarefa: Pick<Tarefa, 'id' | 'dono' | 'criadaEm'>, expiraEm: Date): Promise<void> {
+    await this.documentos.send(
+      new PutCommand({
+        TableName: this.tabela,
+        Item: {
+          ...chaveDaTarefa(tarefa.id),
+          id: tarefa.id,
+          dono: tarefa.dono,
+          estado: 'em_andamento',
+          criadaEm: tarefa.criadaEm,
+          expiraEm: Math.floor(expiraEm.getTime() / 1000),
+        },
+        ConditionExpression: 'attribute_not_exists(pk)',
+      }),
+    );
+  }
+
+  async ler(tarefaId: string): Promise<Tarefa | undefined> {
+    const { Item } = await this.documentos.send(
+      new GetCommand({
+        TableName: this.tabela,
+        Key: chaveDaTarefa(tarefaId),
+        ConsistentRead: true,
+      }),
+    );
+    if (!Item) return undefined;
+    const item = Item as Tarefa;
+    return {
+      id: item.id,
+      dono: item.dono,
+      estado: item.estado,
+      criadaEm: item.criadaEm,
+      ...(item.concluidaEm !== undefined && { concluidaEm: item.concluidaEm }),
+      ...(item.resposta !== undefined && { resposta: item.resposta }),
+    };
   }
 
   async concluir(tarefaId: string, resposta: Resposta, agora: Date): Promise<void> {
@@ -50,12 +110,32 @@ export class TarefasDynamo implements RepositorioDeTarefas {
   }
 }
 
-/** Para testes e para o servidor local: guarda as respostas na memória. */
+/** Para testes e para o servidor local: as mesmas regras, na memória. */
 export class TarefasEmMemoria implements RepositorioDeTarefas {
-  readonly respostas = new Map<string, Resposta>();
+  readonly tarefas = new Map<string, Tarefa>();
 
-  concluir(tarefaId: string, resposta: Resposta): Promise<void> {
-    this.respostas.set(tarefaId, resposta);
+  criar(tarefa: Pick<Tarefa, 'id' | 'dono' | 'criadaEm'>): Promise<void> {
+    if (this.tarefas.has(tarefa.id)) {
+      return Promise.reject(new Error(`A tarefa ${tarefa.id} já existe.`));
+    }
+    this.tarefas.set(tarefa.id, { ...tarefa, estado: 'em_andamento' });
+    return Promise.resolve();
+  }
+
+  ler(tarefaId: string): Promise<Tarefa | undefined> {
+    const tarefa = this.tarefas.get(tarefaId);
+    return Promise.resolve(tarefa && structuredClone(tarefa));
+  }
+
+  concluir(tarefaId: string, resposta: Resposta, agora: Date): Promise<void> {
+    const tarefa = this.tarefas.get(tarefaId);
+    if (!tarefa) return Promise.reject(new Error(`A tarefa ${tarefaId} não existe.`));
+    this.tarefas.set(tarefaId, {
+      ...tarefa,
+      estado: 'concluida',
+      resposta,
+      concluidaEm: agora.toISOString(),
+    });
     return Promise.resolve();
   }
 }
