@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { unidadesParaUsdc, usdcParaUnidades } from '@projeto/shared';
 import { z } from 'zod';
 import { type Orcamento, TETO_PADRAO } from '../carteira/orcamento.js';
@@ -20,6 +20,17 @@ import { historicoDe, tarefasAnteriores } from '../conversas/historico.js';
 import { localizarPorNome, lugarMaisPerto, lugarPorId } from '../lugares/busca.js';
 import { type Cidade, cidadeQueCobre } from '../lugares/cidade.js';
 import { LIMITE_DE_LUGARES, type RepositorioDeLugaresSalvos } from '../lugares/salvos.js';
+import { CABECALHOS_DA_PAGINA, paginaDaVotacao, paginaDeAviso } from '../votacoes/pagina.js';
+import {
+  DURACAO_DA_VOTACAO_MS,
+  LIMITE_DE_VOTANTES,
+  linkDoMaps,
+  OPCOES_NA_VOTACAO,
+  placarDe,
+  type RepositorioDeVotacoes,
+  VOTACOES_POR_DIA,
+  type Votacao,
+} from '../votacoes/votacoes.js';
 import type { Autenticar } from './autenticacao.js';
 
 /** O que a api usa do evento do API Gateway (HTTP API, formato 2.0). */
@@ -31,12 +42,17 @@ export interface EventoHttp {
   queryStringParameters?: Record<string, string | undefined>;
   body?: string;
   isBase64Encoded?: boolean;
+  /** Os cookies do pedido, como o API Gateway os separa (`nome=valor`). */
+  cookies?: string[];
+  requestContext?: { domainName?: string };
 }
 
 export interface RespostaHttp {
   statusCode: number;
   headers: Record<string, string>;
   body: string;
+  /** Os `Set-Cookie` da resposta (só a página da votação usa). */
+  cookies?: string[];
 }
 
 export interface DependenciasDaApi {
@@ -53,8 +69,12 @@ export interface DependenciasDaApi {
   salvos: RepositorioDeLugaresSalvos;
   /** Minhas conversas (M8): a api lê e grava; o agente só acrescenta a resposta. */
   conversas: RepositorioDeConversas;
+  /** Votação do rolê (M9): só esta Lambda acessa a tabela. */
+  votacoes: RepositorioDeVotacoes;
   agora?: () => Date;
   novoId?: () => string;
+  /** O id aleatório do aparelho que vota, guardado num cookie. */
+  novoVotante?: () => string;
 }
 
 /** O maior teto que a tela aceita: o mesmo limite de uma compra só (politica.ts). */
@@ -89,6 +109,52 @@ function json(statusCode: number, corpo: unknown): RespostaHttp {
 }
 
 const erro = (statusCode: number, mensagem: string) => json(statusCode, { erro: mensagem });
+
+function html(statusCode: number, corpo: string, cookies?: string[]): RespostaHttp {
+  return {
+    statusCode,
+    headers: { ...CABECALHOS_DA_PAGINA },
+    body: corpo,
+    ...(cookies && { cookies }),
+  };
+}
+
+const NAO_EXISTE = html(
+  404,
+  paginaDeAviso(
+    'Votação não encontrada',
+    'Confira o link: esta votação não existe ou já foi apagada.',
+  ),
+);
+const TERMINOU = html(
+  410,
+  paginaDeAviso(
+    'Esta votação já terminou',
+    'Cada votação vale 24 horas. Peça um link novo a quem criou.',
+  ),
+);
+
+const ESQUEMA_DA_VOTACAO = z.strictObject({ tarefaId: z.string().regex(ID_DA_TAREFA) });
+/** O id do aparelho que vota: aleatório, gerado pela api. */
+const ID_DO_VOTANTE = /^[A-Za-z0-9_-]{16,64}$/;
+const COOKIE_DO_VOTANTE = 'votante';
+
+function lerCookie(evento: EventoHttp, nome: string): string | undefined {
+  // Na AWS, o API Gateway separa os cookies; no servidor local, eles vêm no cabeçalho.
+  const cookies = evento.cookies ?? (evento.headers?.cookie ?? '').split(';');
+  for (const cookie of cookies) {
+    const [chave, ...valor] = cookie.trim().split('=');
+    if (chave === nome) return valor.join('=');
+  }
+  return undefined;
+}
+
+function dominioDe(evento: EventoHttp): string {
+  return evento.requestContext?.domainName ?? evento.headers?.host ?? 'localhost';
+}
+
+/** No servidor local o endereço é http; na AWS, sempre https. */
+const local = (dominio: string) => /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(dominio);
 
 const NAO_TERMINOU = 'O pedido não terminou a tempo. Tente de novo.';
 
@@ -162,7 +228,81 @@ export function criarApiDoBuyer(dependencias: DependenciasDaApi) {
     return saida;
   };
 
+  const novoVotante = dependencias.novoVotante ?? (() => randomBytes(18).toString('base64url'));
+
+  /** A votação ainda aberta, ou a página de erro: inexistente (404) ou terminada (410). */
+  const votacaoAberta = async (id: string): Promise<Votacao | RespostaHttp> => {
+    const votacao = ID_DA_TAREFA.test(id) ? await dependencias.votacoes.ler(id) : undefined;
+    if (!votacao) return NAO_EXISTE;
+    // O TTL do DynamoDB pode levar horas para apagar: o prazo é conferido aqui.
+    if (agora().getTime() >= new Date(votacao.terminaEm).getTime()) return TERMINOU;
+    return votacao;
+  };
+
+  /**
+   * As rotas públicas da votação (M9): sem login, para quem recebe o link. Elas só leem a
+   * votação e gravam votos; nada da conta de quem criou aparece.
+   */
+  const rotaPublica = async (evento: EventoHttp): Promise<RespostaHttp | undefined> => {
+    if (evento.routeKey === 'GET /v/{id}') {
+      const votacao = await votacaoAberta(evento.pathParameters?.id ?? '');
+      if (!('opcoes' in votacao)) return votacao;
+      const votante = lerCookie(evento, COOKIE_DO_VOTANTE);
+      const votos = await dependencias.votacoes.votos(votacao.id);
+      const meuVoto = votante === undefined ? undefined : votos.get(votante);
+      return html(
+        200,
+        paginaDaVotacao({
+          votacao,
+          agora: agora(),
+          ...(meuVoto !== undefined && { meuVoto, placar: placarDe(votacao, votos) }),
+        }),
+      );
+    }
+    if (evento.routeKey === 'POST /v/{id}/voto') {
+      const votacao = await votacaoAberta(evento.pathParameters?.id ?? '');
+      if (!('opcoes' in votacao)) return votacao;
+      const corpo = evento.isBase64Encoded
+        ? Buffer.from(evento.body ?? '', 'base64').toString('utf8')
+        : (evento.body ?? '');
+      const texto = corpo.length > 200 ? '' : (new URLSearchParams(corpo).get('opcao') ?? '');
+      const opcao = /^\d$/.test(texto) ? Number(texto) : -1;
+      if (opcao < 0 || opcao >= votacao.opcoes.length) {
+        return html(400, paginaDeAviso('Voto inválido', 'Volte ao link e escolha uma das opções.'));
+      }
+      const doCookie = lerCookie(evento, COOKIE_DO_VOTANTE);
+      const votante =
+        doCookie !== undefined && ID_DO_VOTANTE.test(doCookie) ? doCookie : novoVotante();
+      const resultado = await dependencias.votacoes.votar(votacao, votante, opcao);
+      if (resultado === 'cheia') {
+        return html(
+          409,
+          paginaDaVotacao({
+            votacao,
+            agora: agora(),
+            aviso: `Esta votação chegou ao máximo de votos (${String(LIMITE_DE_VOTANTES)} aparelhos).`,
+          }),
+        );
+      }
+      const restam = Math.ceil((new Date(votacao.terminaEm).getTime() - agora().getTime()) / 1000);
+      const seguro = local(dominioDe(evento)) ? '' : '; Secure';
+      // Um voto por aparelho: o id fica num cookie só desta votação, que some com ela.
+      const cookie = `${COOKIE_DO_VOTANTE}=${votante}; Path=/v/${votacao.id}; Max-Age=${String(restam)}; HttpOnly; SameSite=Lax${seguro}`;
+      // Depois do voto, volta para a página (o placar), sem repetir o envio ao recarregar.
+      return {
+        statusCode: 303,
+        headers: { ...CABECALHOS_DA_PAGINA, location: `/v/${votacao.id}` },
+        body: '',
+        cookies: [cookie],
+      };
+    }
+    return undefined;
+  };
+
   return async (evento: EventoHttp): Promise<RespostaHttp> => {
+    const publica = await rotaPublica(evento);
+    if (publica) return publica;
+
     const pessoa = await dependencias.autenticar(
       evento.headers?.authorization ?? evento.headers?.Authorization,
     );
@@ -397,6 +537,41 @@ export function criarApiDoBuyer(dependencias: DependenciasDaApi) {
           ID_DA_TAREFA.test(id) && (await dependencias.conversas.apagar(pessoa.id, id));
         if (!apagada) return erro(404, 'Conversa não encontrada.');
         return json(200, { apagada: id });
+      }
+
+      case 'POST /votacoes': {
+        const pedido = ESQUEMA_DA_VOTACAO.safeParse(lerCorpo(evento));
+        if (!pedido.success) return erro(400, 'Pedido inválido.');
+        const tarefa = await dependencias.tarefas.ler(pedido.data.tarefaId);
+        // As opções saem da tarefa gravada da própria pessoa, nunca do navegador (2.7).
+        if (tarefa?.dono !== pessoa.id) return erro(404, 'Resposta não encontrada.');
+        const lugares = tarefa.resposta?.lugares ?? [];
+        if (lugares.length < 2) {
+          return erro(400, 'Esta resposta não tem opções suficientes para uma votação.');
+        }
+        const criadaEm = agora();
+        const votacao: Votacao = {
+          id: novoId(),
+          dono: pessoa.id,
+          criadaEm: criadaEm.toISOString(),
+          terminaEm: new Date(criadaEm.getTime() + DURACAO_DA_VOTACAO_MS).toISOString(),
+          opcoes: lugares.slice(0, OPCOES_NA_VOTACAO).map((l) => ({
+            nome: l.nome,
+            tipo: l.nomeDoTipo,
+            ...(l.endereco !== undefined && { endereco: l.endereco }),
+            mapa: linkDoMaps(l.nome, l.endereco, cidadeQueCobre(l)?.nome),
+          })),
+          creditos: tarefa.resposta?.creditos ?? [],
+        };
+        if ((await dependencias.votacoes.criar(votacao)) === 'limite') {
+          return erro(
+            429,
+            `Você já criou ${String(VOTACOES_POR_DIA)} votações hoje. Tente de novo amanhã.`,
+          );
+        }
+        const dominio = dominioDe(evento);
+        const url = `${local(dominio) ? 'http' : 'https'}://${dominio}/v/${votacao.id}`;
+        return json(201, { id: votacao.id, url, expiraEm: votacao.terminaEm });
       }
 
       default:

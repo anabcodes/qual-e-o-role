@@ -321,6 +321,16 @@ export function apiFalsa(respostas: (Resposta | Partial<Tarefa>)[] = []) {
         ? Promise.resolve()
         : Promise.reject(new ErroDaApi(404, 'Conversa não encontrada.')),
     ),
+    // Votação do rolê (M9): como a api, só a partir de uma tarefa que existe.
+    criarVotacao: vi.fn<ApiDoBuyer['criarVotacao']>((tarefaId) =>
+      tarefas.has(tarefaId)
+        ? Promise.resolve({
+            id: `votacao-${tarefaId}`,
+            url: `https://api.exemplo/v/votacao-${tarefaId}`,
+            expiraEm: '2026-12-15T20:00:00.000Z',
+          })
+        : Promise.reject(new ErroDaApi(404, 'Resposta não encontrada.')),
+    ),
   } satisfies ApiDoBuyer;
   return api;
 }

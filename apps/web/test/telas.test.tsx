@@ -616,6 +616,106 @@ describe('Meus lugares (M6)', () => {
   });
 });
 
+describe('Votação do rolê (M9)', () => {
+  /** Troca o compartilhamento e a área de transferência do navegador só neste teste. */
+  function noNavegador(propriedades: { share?: unknown; clipboard?: unknown }) {
+    for (const [nome, valor] of Object.entries(propriedades)) {
+      Object.defineProperty(navigator, nome, { value: valor, configurable: true });
+    }
+    return () => {
+      for (const nome of Object.keys(propriedades)) {
+        Reflect.deleteProperty(navigator, nome);
+      }
+    };
+  }
+
+  async function pedirLugares(api: ReturnType<typeof apiFalsa>) {
+    abrir(api);
+    fireEvent.change(screen.getByLabelText('Sua mensagem'), { target: { value: 'parque' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar' }));
+    await screen.findByText('Separei 3 lugares perto de você.');
+  }
+
+  it('no computador, cria a votação da resposta e copia o link', async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    const desfazer = noNavegador({ clipboard: { writeText } });
+    try {
+      const api = apiFalsa([RESULTADO]);
+      await pedirLugares(api);
+      screen.getByText(/O link vale 24 horas/);
+      fireEvent.click(screen.getByRole('button', { name: 'Pôr em votação' }));
+
+      const status = await screen.findByText(/Link copiado/);
+      expect(api.criarVotacao).toHaveBeenCalledWith('tarefa-1');
+      expect(writeText).toHaveBeenCalledWith(
+        'Bora decidir o rolê? Vota aqui: https://api.exemplo/v/votacao-tarefa-1',
+      );
+      expect(within(status).getByRole('link').getAttribute('href')).toBe(
+        'https://api.exemplo/v/votacao-tarefa-1',
+      );
+      // Tocar de novo compartilha o mesmo link, sem criar outra votação.
+      fireEvent.click(screen.getByRole('button', { name: 'Compartilhar de novo' }));
+      await waitFor(() => {
+        expect(writeText).toHaveBeenCalledTimes(2);
+      });
+      expect(api.criarVotacao).toHaveBeenCalledTimes(1);
+    } finally {
+      desfazer();
+    }
+  });
+
+  it('no celular, abre o compartilhamento do aparelho; fechar não é erro', async () => {
+    const share = vi.fn(() => Promise.reject(new DOMException('fechou', 'AbortError')));
+    const desfazer = noNavegador({ share });
+    try {
+      await pedirLugares(apiFalsa([RESULTADO]));
+      fireEvent.click(screen.getByRole('button', { name: 'Pôr em votação' }));
+      await screen.findByText(/Link da votação/);
+      expect(share).toHaveBeenCalledWith({
+        title: 'Votação do rolê',
+        text: 'Bora decidir o rolê? Vota aqui:',
+        url: 'https://api.exemplo/v/votacao-tarefa-1',
+      });
+      expect(screen.queryByRole('alert')).toBeNull();
+    } finally {
+      desfazer();
+    }
+  });
+
+  it('sem compartilhar nem copiar, o link aparece para copiar à mão', async () => {
+    const desfazer = noNavegador({
+      share: () => Promise.reject(new Error('não deu')),
+      clipboard: { writeText: () => Promise.reject(new Error('sem permissão')) },
+    });
+    try {
+      await pedirLugares(apiFalsa([RESULTADO]));
+      fireEvent.click(screen.getByRole('button', { name: 'Pôr em votação' }));
+      await screen.findByText(/Link da votação/);
+    } finally {
+      desfazer();
+    }
+  });
+
+  it('mostra o erro da api, como o limite do dia', async () => {
+    const api = apiFalsa([RESULTADO]);
+    api.criarVotacao.mockRejectedValueOnce(
+      new ErroDaApi(429, 'Você já criou 20 votações hoje. Tente de novo amanhã.'),
+    );
+    await pedirLugares(api);
+    fireEvent.click(screen.getByRole('button', { name: 'Pôr em votação' }));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/20 votações hoje/);
+    screen.getByRole('button', { name: 'Pôr em votação' });
+  });
+
+  it('uma resposta sem lugares não tem o botão', async () => {
+    abrir(apiFalsa([respostaVazia({ texto: 'Não achei nada por perto.' })]));
+    fireEvent.change(screen.getByLabelText('Sua mensagem'), { target: { value: 'parque' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar' }));
+    await screen.findByText('Não achei nada por perto.');
+    expect(screen.queryByRole('button', { name: 'Pôr em votação' })).toBeNull();
+  });
+});
+
 describe('Minhas conversas (M8)', () => {
   it('no computador, a lista fica ao lado: a conversa entra nela, e Nova conversa recomeça', async () => {
     telaLarga(true);

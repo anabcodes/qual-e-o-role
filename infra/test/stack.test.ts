@@ -61,13 +61,13 @@ describe('stack Qual é o rolê?', () => {
     expect(comSign[0]?.politica).toMatch(/RolePagamento/);
   });
 
-  it('tabelas de tarefas, orçamento, cache, Meus lugares e conversas, com TTL onde expira', () => {
+  it('tabelas de tarefas, orçamento, cache, Meus lugares, conversas e votações, com TTL', () => {
     const t = template();
-    t.resourceCountIs('AWS::DynamoDB::Table', 5);
+    t.resourceCountIs('AWS::DynamoDB::Table', 6);
     t.resourcePropertiesCountIs(
       'AWS::DynamoDB::Table',
       { TimeToLiveSpecification: { AttributeName: 'expiraEm', Enabled: true } },
-      2,
+      3,
     );
   });
 
@@ -144,6 +144,8 @@ describe('stack Qual é o rolê?', () => {
       'GET /lugar/ficha',
       'GET /lugar/guia',
       'GET /clima-e-ceu',
+      'GET /v/{id}',
+      'POST /v/{id}/voto',
     ]) {
       expect(porChave.find((r) => r.chave === chave)?.tipo ?? 'NONE').toBe('NONE');
     }
@@ -157,6 +159,10 @@ describe('stack Qual é o rolê?', () => {
       'GET /meus-lugares',
       'PUT /meus-lugares/{lugarId}',
       'DELETE /meus-lugares/{lugarId}',
+      'GET /conversas',
+      'GET /conversas/{id}',
+      'DELETE /conversas/{id}',
+      'POST /votacoes',
     ]) {
       expect(porChave.find((r) => r.chave === chave)?.tipo).toBe('JWT');
     }
@@ -239,6 +245,40 @@ describe('stack Qual é o rolê?', () => {
         Properties: { Environment: { Variables: { TABELA_CONVERSAS: { Ref: id } } } },
       });
     }
+  });
+
+  it('Votações (M9): só a api acessa, expiram pelo TTL e a página tem limite próprio', () => {
+    const t = template();
+    const tabelas = Object.entries(t.findResources('AWS::DynamoDB::Table')).filter(([id]) =>
+      id.startsWith('DadosVotacoes'),
+    );
+    expect(tabelas).toHaveLength(1);
+    const [id, tabela] = tabelas[0] ?? [];
+    expect(tabela).toMatchObject({
+      Properties: { TimeToLiveSpecification: { AttributeName: 'expiraEm', Enabled: true } },
+    });
+    const comAcesso = declaracoesIam(t).filter(({ declaracao }) =>
+      JSON.stringify(declaracao.Resource).includes(String(id)),
+    );
+    expect(comAcesso.length).toBeGreaterThan(0);
+    for (const { politica } of comAcesso) expect(politica).toMatch(/^FuncoesBuyerApi/);
+    t.hasResourceProperties('AWS::Lambda::Function', {
+      Environment: { Variables: Match.objectLike({ TABELA_VOTACOES: { Ref: id } }) },
+    });
+    // O estágio só é atualizado depois que as rotas da votação existem.
+    const rotas = Object.entries(t.findResources('AWS::ApiGatewayV2::Route'))
+      .filter(([, r]) => String((r as Recurso).Properties?.RouteKey).includes('/v/{id}'))
+      .map(([nome]) => nome);
+    expect(rotas).toHaveLength(2);
+    const [estagio] = Object.values(t.findResources('AWS::ApiGatewayV2::Stage'));
+    expect(estagio?.DependsOn).toEqual(expect.arrayContaining(rotas));
+    t.hasResourceProperties('AWS::ApiGatewayV2::Stage', {
+      DefaultRouteSettings: Match.objectLike({ ThrottlingRateLimit: 10 }),
+      RouteSettings: {
+        'GET /v/{id}': { ThrottlingRateLimit: 5, ThrottlingBurstLimit: 10 },
+        'POST /v/{id}/voto': { ThrottlingRateLimit: 5, ThrottlingBurstLimit: 10 },
+      },
+    });
   });
 
   it('o agente não repete uma tarefa que falhou, para não comprar de novo (P8)', () => {

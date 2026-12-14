@@ -24,6 +24,7 @@ import { executarTarefa } from '../src/agente/tarefa.js';
 import { TarefasEmMemoria } from '../src/agente/tarefas.js';
 import { ConversasEmMemoria } from '../src/conversas/conversas.js';
 import { LugaresSalvosEmMemoria } from '../src/lugares/salvos.js';
+import { VotacoesEmMemoria } from '../src/votacoes/votacoes.js';
 import { criarApiDoBuyer } from '../src/api/app.js';
 import { loginLocal, servidorLocal } from '../src/api/local.js';
 import { comprar } from '../src/carteira/compra.js';
@@ -88,6 +89,8 @@ const api = criarApiDoBuyer({
   // Meus lugares no servidor local ficam só na memória: somem quando ele para.
   salvos: new LugaresSalvosEmMemoria(),
   conversas,
+  // As votações no servidor local também ficam só na memória.
+  votacoes: new VotacoesEmMemoria(),
   iniciarAgente: (pedido) => {
     // Como a invocação assíncrona da Lambda: a api responde 202 e o agente roda em seguida.
     void executarTarefa(pedido, {
@@ -152,7 +155,12 @@ createServer((entrada, saida) => {
       }),
     )
     .then((resposta) => {
-      saida.writeHead(resposta.statusCode, resposta.headers).end(resposta.body);
+      saida
+        .writeHead(resposta.statusCode, {
+          ...resposta.headers,
+          ...(resposta.cookies && { 'set-cookie': resposta.cookies }),
+        })
+        .end(resposta.body);
     })
     .catch((erro: unknown) => {
       console.error(erro);

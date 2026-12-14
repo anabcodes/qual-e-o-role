@@ -4,6 +4,7 @@ import type { ClimaECeu, Resposta } from '../tipos.js';
 import { CartaoDeLugar } from './CartaoDeLugar.js';
 import { Clima } from './Clima.js';
 import { Compras } from './Compras.js';
+import { type CriarVotacao, PorEmVotacao } from './PorEmVotacao.js';
 import { TextoDoAgente } from './TextoDoAgente.js';
 import { IconeAlerta, IconeNuvem } from './Icones.js';
 
@@ -26,6 +27,8 @@ interface PropsDaResposta {
   aoSelecionar: (id: string) => void;
   /** O mapa dentro da resposta, no celular. */
   mapa?: ReactNode;
+  /** "Pôr em votação" (M9): só nas respostas com duas opções ou mais. */
+  criarVotacao?: CriarVotacao | undefined;
 }
 
 function vaiChover(resposta: Resposta): boolean {
@@ -90,6 +93,7 @@ export function RespostaDoAgente({
   selecionado,
   aoSelecionar,
   mapa,
+  criarVotacao,
 }: PropsDaResposta) {
   const chuva = vaiChover(resposta);
   const pago = (oferta: string, lugar?: string) => {
@@ -203,6 +207,7 @@ export function RespostaDoAgente({
           })}
         </div>
       )}
+      {criarVotacao && resposta.lugares.length >= 2 && <PorEmVotacao criar={criarVotacao} />}
       {depoisDosLugares && blocoDaPergunta}
       {(houveCompra || resposta.lugares.length > 0) && (
         <Compras resposta={resposta} aoAjustarTeto={aoAjustarTeto} />

@@ -24,6 +24,7 @@ const AMBIENTE = {
   BUCKET_CIDADES: 'cidades',
   TABELA_MEUS_LUGARES: 'meus-lugares',
   TABELA_CONVERSAS: 'conversas',
+  TABELA_VOTACOES: 'votacoes',
 };
 
 const lambda = mockClient(LambdaClient);

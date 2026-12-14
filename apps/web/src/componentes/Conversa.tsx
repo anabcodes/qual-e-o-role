@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import type { Envio, Fala } from '../conversa.js';
 import type { Resposta } from '../tipos.js';
 import { IconeCerto, IconeSemConexao } from './Icones.js';
+import type { CriarVotacao } from './PorEmVotacao.js';
 import { RespostaDoAgente } from './RespostaDoAgente.js';
 
 interface PropsDaConversa {
@@ -15,6 +16,8 @@ interface PropsDaConversa {
   /** O mapa que entra na última resposta com lugares (no celular). */
   mapaDaResposta?: (resposta: Resposta) => ReactNode;
   antes?: ReactNode;
+  /** Votação do rolê (M9): cria a votação a partir da tarefa da resposta. */
+  aoPorEmVotacao?: (tarefaId: string) => ReturnType<CriarVotacao>;
 }
 
 export function Conversa({
@@ -27,6 +30,7 @@ export function Conversa({
   aoSelecionar,
   mapaDaResposta,
   antes,
+  aoPorEmVotacao,
 }: PropsDaConversa) {
   const ultimaComLugares = falas.findLastIndex(
     (f) => 'resposta' in f && f.resposta.lugares.length > 0,
@@ -57,6 +61,11 @@ export function Conversa({
               selecionado={selecionado}
               aoSelecionar={aoSelecionar}
               mapa={indice === ultimaComLugares ? mapaDaResposta?.(fala.resposta) : undefined}
+              criarVotacao={
+                aoPorEmVotacao && fala.tarefaId !== undefined
+                  ? () => aoPorEmVotacao(fala.tarefaId ?? '')
+                  : undefined
+              }
             />
           );
         }

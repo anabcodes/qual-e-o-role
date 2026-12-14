@@ -54,6 +54,16 @@ export function rotaLocal(
       pathParameters: { id: decodeURIComponent(conversa[1]) },
     };
   }
+  const votacao = /^\/v\/([^/]+)(\/voto)?$/.exec(caminho);
+  if (votacao?.[1] !== undefined) {
+    const voto = votacao[2] !== undefined;
+    if ((metodo === 'GET' && !voto) || (metodo === 'POST' && voto)) {
+      return {
+        routeKey: voto ? 'POST /v/{id}/voto' : 'GET /v/{id}',
+        pathParameters: { id: decodeURIComponent(votacao[1]) },
+      };
+    }
+  }
   const salvo = /^\/meus-lugares\/([^/]+)$/.exec(caminho);
   if ((metodo === 'PUT' || metodo === 'DELETE') && salvo?.[1] !== undefined) {
     return {

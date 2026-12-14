@@ -110,6 +110,7 @@ export class Funcoes extends Construct {
         BUCKET_CIDADES: dados.cidades.bucketName,
         TABELA_MEUS_LUGARES: dados.meusLugares.tableName,
         TABELA_CONVERSAS: dados.conversas.tableName,
+        TABELA_VOTACOES: dados.votacoes.tableName,
       },
     });
     dados.tarefas.grantReadWriteData(this.buyerApi);
@@ -117,6 +118,8 @@ export class Funcoes extends Construct {
     dados.meusLugares.grantReadWriteData(this.buyerApi);
     // Minhas conversas (M8): a api cria, lista, lê, continua e apaga.
     dados.conversas.grantReadWriteData(this.buyerApi);
+    // Votação do rolê (M9): a api cria as votações, mostra a página pública e grava os votos.
+    dados.votacoes.grantReadWriteData(this.buyerApi);
     // Os arquivos de cidade, para dar nome à posição e procurar lugares pelo nome (M3).
     dados.cidades.grantRead(this.buyerApi);
     dados.orcamento.grantReadWriteData(this.buyerApi);

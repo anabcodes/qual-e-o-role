@@ -331,6 +331,7 @@ export function Principal({
                     }}
                     aoReenviar={reenviar}
                     aoAjustarTeto={abrirOpcoes}
+                    aoPorEmVotacao={(tarefaId) => api.criarVotacao(tarefaId)}
                     selecionado={selecionado}
                     aoSelecionar={selecionar}
                     {...(!larga && { mapaDaResposta: () => mapa('mapa-na-resposta') })}

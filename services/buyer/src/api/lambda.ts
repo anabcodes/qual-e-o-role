@@ -8,6 +8,7 @@ import { carteiraKms } from '../carteira/kms.js';
 import { OrcamentoDynamo } from '../carteira/orcamento.js';
 import { cidadesDoBucket } from '../lugares/bucket.js';
 import { LugaresSalvosDynamo } from '../lugares/salvos.js';
+import { VotacoesDynamo } from '../votacoes/votacoes.js';
 import {
   criarApiDoBuyer,
   type DependenciasDaApi,
@@ -26,6 +27,7 @@ export interface ConfigApi {
   bucketCidades: string;
   tabelaMeusLugares: string;
   tabelaConversas: string;
+  tabelaVotacoes: string;
 }
 
 const VARIAVEIS = {
@@ -38,6 +40,7 @@ const VARIAVEIS = {
   bucketCidades: 'BUCKET_CIDADES',
   tabelaMeusLugares: 'TABELA_MEUS_LUGARES',
   tabelaConversas: 'TABELA_CONVERSAS',
+  tabelaVotacoes: 'TABELA_VOTACOES',
 } as const satisfies Record<keyof ConfigApi, string>;
 
 /** Configuração da api do buyer, só do ambiente (CDK). */
@@ -94,12 +97,16 @@ export function dependenciasDaAws(config: ConfigApi): DependenciasDaApi {
     cidades: cidadesDoBucket(new S3Client({}), config.bucketCidades),
     salvos: new LugaresSalvosDynamo(config.tabelaMeusLugares),
     conversas: new ConversasDynamo(config.tabelaConversas),
+    votacoes: new VotacoesDynamo(config.tabelaVotacoes),
   };
 }
 
 let instancia: ((evento: EventoHttp) => Promise<RespostaHttp>) | undefined;
 
-/** Lambda da api do buyer, atrás do API Gateway com o autorizador do Cognito. */
+/**
+ * Lambda da api do buyer, atrás do API Gateway com o autorizador do Cognito. As rotas da votação
+ * (`/v/{id}`) são públicas: quem recebe o link vota sem conta (M9).
+ */
 export async function api(evento: EventoHttp): Promise<RespostaHttp> {
   instancia ??= criarApiDoBuyer(dependenciasDaAws(lerConfigApi(process.env)));
   try {
