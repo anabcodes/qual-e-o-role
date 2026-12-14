@@ -1,4 +1,7 @@
 # Replaces Semgrep's defaults, so they are repeated here.
 node_modules/
+cdk.out/
 coverage/
 *.min.js
+# Fixtures de teste das regras têm violações de propósito.
+.semgrep/*.ts

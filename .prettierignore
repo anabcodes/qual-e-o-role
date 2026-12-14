@@ -1,0 +1,12 @@
+# Gerados
+node_modules/
+coverage/
+dist/
+cdk.out/
+package-lock.json
+# Markdown e YAML são mantidos à mão (YAML é validado pelo check-yaml e pelo zizmor).
+*.md
+*.yml
+*.yaml
+# Respostas reais gravadas das APIs, quando houver: o conteúdo é exatamente o que a API devolveu.
+services/*/test/gravacoes/

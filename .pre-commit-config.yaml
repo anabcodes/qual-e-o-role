@@ -37,4 +37,22 @@ repos:
     hooks:
       - id: zizmor
 
-  # Hooks da linguagem (formatação, lint, tipos) entram aqui quando a stack for definida.
+  # TypeScript: usa as versões travadas no package-lock (rode `npm ci` antes).
+  - repo: local
+    hooks:
+      - id: prettier
+        name: prettier
+        entry: node_modules/.bin/prettier --write --ignore-unknown
+        language: system
+        types_or: [ts, tsx, javascript, json]
+      - id: eslint
+        name: eslint
+        entry: node_modules/.bin/eslint --fix
+        language: system
+        types_or: [ts, tsx, javascript]
+      - id: tsc
+        name: tsc --noEmit
+        entry: npm run --silent typecheck
+        language: system
+        types_or: [ts, tsx]
+        pass_filenames: false

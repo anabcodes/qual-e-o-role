@@ -1,0 +1,357 @@
+# AGENTS.md
+
+Instruções para agentes de IA (Claude Code, Copilot, Cursor etc.) que trabalham neste repositório.
+Leia tudo antes de começar. Na dúvida, pergunte antes de agir.
+
+- Requisitos funcionais e não funcionais: `docs/requisitos.md` (a criar, no passo P0)
+- Pipeline de qualidade: [`docs/pipeline.md`](docs/pipeline.md)
+- Design (fonte de verdade): a definir (passo P3)
+
+## 1. O projeto
+
+**A definir.** O produto ainda vai ser escolhido. Ele atende ao desafio de *agentic payments* com x402:
+
+- **Seller:** uma API que vende três dados ou serviços, cada um numa rota paga com x402 v2 na Base Sepolia, e
+  publica de graça o catálogo das ofertas (preço, cobertura e atualização de cada uma).
+- **Buyer:** um agente com carteira de teste que recebe a tarefa da pessoa, compara as ofertas, decide se vale
+  comprar dentro de um teto de gasto por tarefa e responde com o resultado e o total gasto.
+- **Acesso:** login no Amazon Cognito, só por convite. As rotas do seller ficam sem login, para qualquer cliente
+  x402.
+- **Publicação:** na AWS, por deploy manual. Nunca por CI/CD.
+
+Quando o produto for definido, esta seção ganha a descrição dele e a tabela das rotas pagas (rota, preço em USDC
+de teste, requisito e tela do design).
+
+## 2. Regras obrigatórias
+
+### 2.1 Nada vai para o repositório sem permissão explícita
+
+O agente **não** executa, sem a permissão da Ana **naquele momento**:
+
+- `git commit`, `git push`, `git merge`, `git rebase`, `git tag`
+- criação ou exclusão de branch remota, abertura ou merge de PR
+- qualquer comando que altere o GitHub (issues, releases, settings, rulesets)
+
+Uma permissão vale só para a ação pedida. Pode sem pedir: comandos de leitura (`git status`, `git log`, `git diff`)
+e mudanças nos arquivos locais, que ficam para revisão.
+
+### 2.2 Nunca trabalhar direto na `main`
+
+Toda mudança começa numa branch nova, criada a partir da `main` atualizada, **antes** de alterar qualquer arquivo:
+
+```bash
+git checkout main && git pull
+git checkout -b <tipo>/<descricao-curta>   # ex.: feat/p5-seller, docs/requisitos
+```
+
+O `<tipo>` segue Conventional Commits (`feat`, `fix`, `docs`, `ci`, `refactor`, `test`, `chore`). Uma branch por passo
+(seção 6). A mudança chega na `main` só por PR com *squash merge*. Se estiver na `main` com arquivos alterados, pare e
+mova as mudanças para uma branch nova.
+
+### 2.3 Um passo por vez, só quando a Ana pedir
+
+- Trabalhe **só** no passo da seção 6 que a Ana indicar. Não adiante o próximo.
+- Ao terminar, pare e entregue um resumo: o que foi feito, como foi testado e o que ficou pendente.
+- Espere a revisão antes de qualquer outra coisa.
+
+### 2.4 AWS: nada de verdade, o deploy é da Ana
+
+O agente **nunca** executa comandos que falem com uma conta AWS. Isso vale para `aws ...`, `cdk deploy`,
+`cdk destroy`, `cdk bootstrap`, `cdk diff` contra a conta, e chamadas reais ao Bedrock, KMS, Cognito, DynamoDB, Lambda
+e Secrets Manager. O deploy é feito só pela Ana (passo P10).
+
+Para saber se vai funcionar na AWS sem usar a AWS:
+
+- `cdk synth` com o cdk-nag e testes de asserção do CDK
+- mocks do SDK (`aws-sdk-client-mock`) e do Bedrock nos testes
+- emuladores locais, como o DynamoDB Local
+
+O agente não lê, não cria e não altera credenciais da AWS (`~/.aws/`, variáveis `AWS_*`).
+
+### 2.5 Segredos
+
+- A chave privada da carteira **só existe no KMS**. Nunca gere, imprima ou salve uma chave privada.
+- Chaves de API de terceiros ficam no `.env` local, que está no `.gitignore`, e na AWS no Secrets Manager.
+  O repositório só tem o `.env.example`, com valores fictícios.
+- O agente não lê o `.env` nem imprime chaves.
+- Nada de segredo em log, prompt, mensagem de commit ou PR.
+
+### 2.6 Termos de uso antes de integrar
+
+Antes de integrar qualquer fonte de dados, leia os termos de uso e a licença dela e confirme que o uso pretendido é
+permitido: armazenar e por quanto tempo, cobrar por dados derivados (as rotas x402 vendem o que entregam),
+atribuição exigida e limites de chamadas. Registre a conclusão, com a fonte, no passo e nos requisitos. Na dúvida,
+pergunte à Ana antes de escrever o código.
+
+### 2.7 A IA nunca inventa
+
+Os dados que o produto mostra vêm das fontes definidas nos requisitos, com a fonte e o horário da consulta. Isso vale
+para o agente do produto e para os prompts que você escrever para ele. Respostas gravadas e mocks existem só dentro
+dos testes automatizados.
+
+### 2.8 O design é a fonte de verdade
+
+As telas seguem o artefato de design (passo P3). Se uma tela precisar ser diferente, o design é ajustado primeiro
+(com a Ana) e o código depois. Não implemente telas que não estão no design. Divergências inevitáveis ficam
+listadas no passo, para a Ana ajustar o design.
+
+### 2.9 Requisitos sempre em dia
+
+Mudou um comportamento? Atualize `docs/requisitos.md` na mesma branch. Não crie requisito novo sem a Ana concordar.
+
+### 2.10 Pipeline e qualidade
+
+- Conventional Commits nas mensagens. O título do PR vira a mensagem do commit na `main`.
+- O nome de cada job da CI é o `context` exigido em `.github/rulesets/main.json`: renomeou um, mude o outro junto.
+- Exceções a ferramentas de qualidade (Semgrep, zizmor, cdk-nag) ficam no código, sempre com o motivo.
+- Actions fixadas por SHA, com a tag num comentário, e `permissions` mínimas. Não use `pull_request_target`.
+- Detalhes em [`docs/pipeline.md`](docs/pipeline.md).
+
+### 2.11 Privacidade
+
+Commits usam a identidade global do Git (e-mail `noreply` do GitHub). Não exponha o e-mail pessoal da Ana em
+commits, arquivos ou serviços externos.
+
+### 2.12 Ambiente local
+
+O Smart App Control do Windows bloqueia os executáveis do pre-commit, o gitleaks e o Semgrep. Não o desative.
+Valide localmente com `uvx --from pre-commit-hooks python -m pre_commit_hooks.<hook>` e `uvx zizmor .github/workflows`.
+Gitleaks e Semgrep rodam na CI.
+
+### 2.13 Processos locais
+
+Pare só os processos que você iniciou, pelo id da tarefa ou do processo. Servidores locais que precisam de
+credenciais da AWS (por exemplo, o agente chamando o Bedrock) quem roda é a Ana.
+
+## 3. O agente
+
+O buyer é um **agente autônomo, não um workflow**.
+
+- Ele recebe o pedido da pessoa e um conjunto de ferramentas (tools). O modelo decide quais chamar, em que ordem,
+  quantas vezes e quando parar. **Não existe sequência fixa no código.**
+- Sugestão de framework (do projeto anterior): [Strands Agents](https://strandsagents.com/)
+  (`@strands-agents/sdk`, TypeScript), com o Claude no Amazon Bedrock.
+- Ferramentas gratuitas (catálogo de ofertas e dados livres) e pagas (as rotas x402 do seller).
+
+O que **não** fica a cargo do modelo é garantido em código, dentro das ferramentas:
+
+- o teto de gasto e o saldo disponível (teto menos gastos confirmados e reservas pendentes)
+- a validação de rede, ativo, destinatário e valor antes de assinar
+- a lista de sellers permitidos
+- um limite de chamadas de ferramentas e de turnos por tarefa
+
+Quando uma regra barra uma ação, a ferramenta devolve "bloqueado" com o motivo, e o agente replaneja com o que tem.
+A lista de compras, os bloqueios e o total gasto são montados pelo código, não pelo modelo.
+
+## 4. Stack e arquitetura (base)
+
+| Parte          | Escolha                                                                     |
+| -------------- | --------------------------------------------------------------------------- |
+| Linguagem      | TypeScript em tudo                                                          |
+| Repositório    | monorepo com npm workspaces                                                 |
+| Frontend       | React + Vite, hospedado no S3 + CloudFront                                  |
+| Backend        | AWS Lambda atrás do API Gateway (HTTP API)                                  |
+| Agente         | Strands Agents + Claude no Amazon Bedrock                                   |
+| Pagamento      | x402 v2 (pacotes oficiais), carteira assinando com AWS KMS via `viem`       |
+| Login          | Amazon Cognito, só por convite                                              |
+| Dados          | Amazon DynamoDB                                                             |
+| Segredos       | AWS Secrets Manager                                                         |
+| Infraestrutura | AWS CDK em TypeScript (gera CloudFormation), com cdk-nag                    |
+| Testes         | Vitest, cobertura ≥ 80%                                                     |
+
+Estrutura de pastas prevista:
+
+```
+apps/web/          frontend
+services/seller/   API com as rotas pagas e o catálogo
+services/buyer/    API do buyer, agente e carteira
+packages/shared/   tipos e contratos compartilhados (já existe, com USDC e rede x402)
+infra/             CDK
+docs/              requisitos e pipeline
+```
+
+A tarefa do agente é assíncrona: `POST /tarefas` responde `202` com o id, e o frontend consulta
+`GET /tarefas/{id}` até terminar. Assim não esbarra no limite de 30 s do API Gateway.
+
+## 5. Integrações
+
+As integrações do produto entram aqui no passo P2, cada uma com a análise de termos da regra 2.6. As gerais:
+
+| Integração                                                                    | Para quê                                | Acesso e limites                                       |
+| ----------------------------------------------------------------------------- | --------------------------------------- | ------------------------------------------------------ |
+| [Facilitador x402.org](https://docs.cdp.coinbase.com/x402/seller/facilitator) | verificar e liquidar pagamentos         | grátis, sem chave, só testnet (Base Sepolia)           |
+| [Faucet da Circle](https://faucet.circle.com/)                                | USDC de teste para a carteira do buyer  | grátis; cerca de 10 USDC por endereço a cada 24 h      |
+| Amazon Bedrock (Claude)                                                       | modelo do agente                        | cobrado por uso na conta AWS                           |
+| Cognito, KMS, DynamoDB, Lambda, API Gateway, S3, CloudFront, Secrets Manager  | infraestrutura                          | conta AWS; o KMS custa cerca de US$ 1/mês por chave    |
+
+## 6. Passo a passo
+
+Cada passo vira uma branch e um PR. O agente só começa um passo quando a Ana pedir (regra 2.3).
+
+### Estado dos passos
+
+Atualize este quadro a cada passo concluído ou mudança de estado, na mesma branch do trabalho.
+
+| Passo                      | Estado       | Onde está | O que falta |
+| -------------------------- | ------------ | --------- | ----------- |
+| Pipeline (fundação)        | feito        | PR #1     | —           |
+| P1 · Fundação TypeScript   | feito        | —         | PR          |
+| P0 · Produto e requisitos  | não começado | —         | —           |
+| P2 · Acessos externos      | não começado | —         | —           |
+| P3 · Design                | não começado | —         | —           |
+| P4 · Infraestrutura (CDK)  | não começado | —         | —           |
+| P5 · Seller                | não começado | —         | —           |
+| P6 · Carteira e orçamento  | não começado | —         | —           |
+| P7 · Agente buyer          | não começado | —         | —           |
+| P8 · API e login           | não começado | —         | —           |
+| P9 · Frontend              | não começado | —         | —           |
+| P10 · Deploy               | não começado | —         | só a Ana    |
+| P11 · Evidências           | não começado | —         | —           |
+
+### P1 · Fundação TypeScript
+
+- **Estado:** monorepo com npm workspaces, ESLint (`strictTypeChecked`), Prettier, `tsc` estrito, Vitest com
+  cobertura ≥ 80% e `npm run check` igual à CI. `.npmrc` com versões exatas, sem scripts de instalação e
+  `min-release-age=7`. `packages/shared` com os utilitários de USDC e a rede x402.
+- **Pendente:** colocar `quality` no ruleset depois de rodar num PR.
+
+### P0 · Produto e requisitos
+
+- **Quem faz:** Ana, com o agente ajudando.
+- **Objetivo:** escolher a trilha e o produto, e escrever `docs/requisitos.md` (funcionais e não funcionais).
+- **Pronto quando:** a Ana aprova os requisitos, a seção 1 tem a tabela das rotas pagas e a seção 5 lista as
+  integrações previstas.
+
+### P2 · Acessos externos
+
+- **Quem faz:** Ana. O agente entrega o checklist e responde dúvidas.
+- **Objetivo:** ter as chaves e acessos antes de escrever as integrações, com os termos de uso conferidos
+  (regra 2.6).
+- **Regras do passo:** as chaves vão só para o `.env` local da Ana. Nunca no chat, no código ou no Git.
+  Privilégio mínimo em cada chave.
+- **Pronto quando:** as chaves estão no `.env`, a Ana confirmou o acesso ao Bedrock e cada integração tem a
+  conclusão sobre os termos.
+
+### P3 · Design
+
+- **Quem faz:** Ana, com o Claude no chat de design. O código não muda neste passo.
+- **Objetivo:** um artefato de design alinhado aos requisitos, que vira a fonte de verdade (regra 2.8).
+- **Pronto quando:** a Ana aprova o design e o link entra no topo deste arquivo.
+
+### P4 · Infraestrutura em código (sem deploy)
+
+- **Quem faz:** agente.
+- **Objetivo:** descrever toda a AWS em CDK e provar, sem a AWS, que ela está correta e segura.
+- **O que será feito:** um stack com Auth (Cognito sem auto-cadastro), Dados (DynamoDB), Carteira (chave KMS
+  `ECC_SECG_P256K1` com `kms:Sign` só para a role de pagamento), Segredos, Funções, Api e Web; cdk-nag no synth e
+  testes de asserção; job `infra` de volta na CI.
+- **Regras do passo:** só o synth e testes. Proibido `deploy`, `bootstrap` e `diff` contra a conta. Use um
+  `npm run synth` que roda o app direto (sem a CLI do CDK) e nunca procura credenciais.
+- **Pronto quando:** `cdk synth` sem achados do cdk-nag e testes verdes.
+
+### P5 · Seller
+
+- **Quem faz:** agente.
+- **Objetivo:** a API que vende os três dados com x402 v2 e publica o catálogo gratuito.
+- **Regras do passo:** só fontes com termos conferidos (regra 2.6); atribuições exigidas em cada resposta.
+  Testes automatizados usam respostas reais gravadas (um script `gravar` que tira a chave da URL antes de salvar).
+- **Como testar sem a AWS:** a API roda localmente; `curl` numa rota paga recebe o HTTP 402 com a oferta.
+- **Pronto quando:** testes verdes e as rotas respondendo localmente com dados reais.
+
+### P6 · Carteira e orçamento
+
+- **Quem faz:** agente.
+- **Objetivo:** o buyer paga com segurança e nunca passa do teto.
+- **O que será feito:**
+  - conta `viem` que assina com o KMS (endereço pela chave pública; assinatura EIP-712 com `s` baixo e `v`
+    recuperado)
+  - validação de rede, ativo, destinatário e valor antes de assinar
+  - registro de gastos com reserva, confirmação e liberação, por escrita condicional no DynamoDB
+  - teto por tarefa definido só no backend, com padrão 0,05 e zero desligando as compras
+  - comando de linha de comando para configurar o teto (só a Ana roda, porque fala com a AWS)
+  - a Lambda de pagamento aceita só `{ tarefaId, url }`: o agente não consegue mandar um teto
+- **Regras do passo:** KMS e DynamoDB só com mocks ou o DynamoDB Local. Nos testes, o KMS pode ser simulado com
+  uma chave descartável gerada na memória a cada execução, nunca salva nem impressa.
+- **Pronto quando:** testes cobrem uma compra autorizada e uma bloqueada pelo teto, com cobertura ≥ 80%.
+
+### P7 · Agente buyer
+
+- **Quem faz:** agente.
+- **Objetivo:** o agente autônomo da seção 3.
+- **Regras do passo:** Bedrock sempre mockado nos testes (um modelo roteirizado). Os prompts não podem pedir ao
+  modelo que invente dados. O agente nunca assina: as ferramentas pagas chamam a Lambda de pagamento.
+- **Pronto quando:** os testes passam nos cenários do desafio: compra útil, teto insuficiente e dados gratuitos
+  suficientes (gasto zero).
+
+### P8 · API do buyer e login
+
+- **Quem faz:** agente.
+- **Objetivo:** só pessoas convidadas acionam o agente.
+- **O que será feito:** as rotas que iniciam tarefas, leem o resultado e configuram o teto, validando o token de
+  acesso do Cognito com a `aws-jwt-verify` (assinatura, emissor, validade, `token_use` e cliente). O seller
+  continua sem login.
+- **Regras do passo:** Cognito simulado nos testes (par de chaves gerado na memória).
+- **Pronto quando:** sem token, a API responde `401` e os testes confirmam que nenhuma tarefa nem compra foi criada.
+
+### P9 · Frontend
+
+- **Quem faz:** agente.
+- **Objetivo:** as telas do design, com o fluxo inteiro funcionando localmente.
+- **Regras do passo:** fiel ao design (regra 2.8), atribuições visíveis. Login com o Amplify v6 (SRP). Um
+  `config.json` lido ao abrir o site (local em `public/`; na AWS, gerado pelo CDK com as saídas do stack).
+- **Como testar sem a AWS:** o frontend roda localmente contra os servidores locais do seller e do buyer, com um
+  login local que existe só no servidor local.
+- **Pronto quando:** o fluxo principal funciona localmente e bate com o design.
+
+### P10 · Deploy
+
+- **Quem faz:** **só a Ana.** O agente nunca executa nada deste passo.
+- **Objetivo:** colocar a aplicação no ar na AWS e fazer a primeira compra real na Base Sepolia.
+- **O que o agente prepara:** um roteiro com os comandos e a ordem (`cdk bootstrap` e `cdk deploy`, segredos no
+  Secrets Manager, convites no Cognito, endereço da carteira, faucet e primeira compra).
+- **Regras do passo:** deploy manual, nunca por CI/CD. O agente só lê as saídas que a Ana colar no chat.
+- **Pronto quando:** a aplicação está no ar e a primeira compra aparece confirmada no BaseScan.
+
+### P11 · Evidências e README
+
+- **Quem faz:** agente e Ana.
+- **Objetivo:** documentar o projeto para alguém reproduzir tudo a partir de um clone limpo.
+- **O que entra no README:**
+  - ambiente e AWS: configurar e testar a partir de um clone limpo, o PR com a pipeline e os passos do deploy manual
+  - integração x402: as ofertas HTTP 402 das três rotas e uma compra confirmada na Base Sepolia, com o dado entregue
+  - teste de acesso: `401` sem token, sem tarefa nem compra criada, e o mesmo pedido com uma conta convidada
+  - carteira e orçamento: custódia, permissões de assinatura, uma compra autorizada e uma bloqueada, e o teto
+    configurado fora do chat
+  - os cenários com pedido, teto e resultado, reproduzíveis na AWS
+  - viabilidade econômica de um endpoint na Base Mainnet: dois volumes mensais, receita, custos do seller e do
+    buyer separados, resultado e preço de equilíbrio, com fontes, região e hipóteses
+- **Pronto quando:** a Ana revisou o README completo.
+
+## 7. Futuro
+
+Fora do escopo atual. Só entra com decisão da Ana.
+
+## 8. Erros aprendidos
+
+Registre aqui todo problema que custou tempo, para não repetir. A linha mais nova fica em cima.
+
+| Data       | O que aconteceu                                                     | Causa                                                                            | Como evitar                                                                        |
+| ---------- | ------------------------------------------------------------------- | -------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| 2026-12-13 | uma fonte de dados central teve de sair depois de o código estar pronto | os termos de uso proibiam revender o dado, e o produto vendia esse dado por x402 | ler os termos de cada integração antes de escrever o código (regra 2.6)            |
+| 2026-12-13 | o site pareceu grande demais e os tamanhos foram reduzidos à toa    | o navegador estava com zoom                                                      | conferir o zoom (Ctrl+0) antes de julgar tamanhos; comparar com capturas a 100%    |
+| 2026-12-13 | depois de criar a senha do convite, a tela voltava para o login     | a navegação do react-router é uma transição; limpar o estado antes fez o guarda da rota redirecionar | marcar "pronto" no estado local antes de limpar e navegar                          |
+| 2026-12-13 | o lint marcou o `amazon-cognito-identity-js` como obsoleto           | o Amplify v5 entrou em modo de manutenção                                        | usar o Amplify v6 (`aws-amplify/auth`), que também faz SRP                          |
+| 2026-12-13 | `tsc -p apps/web` disse "No inputs were found"                      | o `exclude` do tsconfig da raiz é herdado pelo `extends`                         | dar ao tsconfig do pacote o próprio `exclude`                                      |
+| 2026-12-13 | o `BucketDeployment` trouxe achados do cdk-nag e uma Lambda a mais  | o CDK cria uma Lambda própria, em Python, para copiar o site                     | justificar no construto da cópia e tirar essa Lambda do teste de runtime            |
+| 2026-12-13 | arquivos editados por script ficaram com CRLF e o `prettier --check` falhou | o Python no Windows grava `\n` como `\r\n` em modo texto | abrir com `newline=''` ou rodar `sed -i 's/\r$//'` antes do `npm run check` |
+| 2026-12-13 | uma chave de API respondeu 403 com a permissão já dada              | a liberação de um produto novo na chave leva alguns minutos para valer           | esperar e testar de novo antes de concluir que a chave não tem acesso              |
+| 2026-12-12 | `eslint --fix` removeu casts que o teste precisava e quebrou o `tsc` | a regra `no-unnecessary-type-assertion` olha cada arquivo com tipos diferentes dos do teste | rodar `tsc` depois do `--fix`; se precisar, desligar a regra só no trecho, com o motivo |
+| 2026-12-12 | teste com `fetch` falso chamou a URL errada                          | uma URL continha outra (`archive-api.x.com` contém `api.x.com`); o primeiro trecho que bate vence | no `fetch` falso, pôr o trecho mais específico primeiro                            |
+| 2026-12-12 | o servidor local apagou o que a carga local tinha gravado            | cada processo guardava o estado em memória e regravava o arquivo inteiro         | o repositório em memória relê o arquivo quando a data de modificação muda           |
+| 2026-12-12 | servidor local continuou rodando depois de parado                    | parar o `npx` não para o processo `node` filho                                   | rodar com `node --import tsx` e parar pelo PID do próprio processo                  |
+| 2026-12-12 | API pública sobrecarregada (502 "at capacity") e zero resultados    | instância pública gratuita sem garantia; consulta pesada                         | consultas leves, novas tentativas com espera e, para uso contínuo, outra fonte      |
+| 2026-12-12 | `npm install` falhou com `eslint@undefined` (ERESOLVE)               | a versão mais nova era recente demais e o `.npmrc` (`min-release-age`, 7 dias) a recusa | escolher versões publicadas há mais de 7 dias (`npm view <pacote> time`)           |
+| 2026-12-12 | `pr-hygiene` com "startup failure"                                  | o GitHub bloqueia `pull_request_target` em repositórios públicos                | usar `pull_request`                                                                |
+| 2026-12-12 | check obrigatório parado em "Expected — Waiting"                    | o ruleset foi importado antes de o check rodar pela primeira vez                 | rodar o check num PR antes de torná-lo obrigatório                                 |
+| 2026-12-12 | pre-commit, gitleaks e Semgrep bloqueados localmente                 | Smart App Control do Windows                                                     | validar com `python -m` e deixar gitleaks e Semgrep na CI                          |
+| 2026-12-12 | consultas à API do GitHub falhando com 403                           | limite de requisições sem autenticação                                           | pedir um print à Ana ou usar o `gh` autenticado                                    |

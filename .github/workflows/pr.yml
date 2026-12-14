@@ -1,5 +1,4 @@
 # Camadas 2 e 3: o portão do PR. Jobs em paralelo, permissões mínimas, actions fixadas por SHA.
-# Os jobs da linguagem (lint, tipos, testes com cobertura) entram aqui quando a stack for definida.
 name: pr
 
 on:
@@ -15,6 +14,26 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  quality:
+    name: quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run format:check
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+
+  # O job `infra` (synth do CDK com cdk-nag, sem credenciais) volta quando o projeto tiver a pasta infra/.
+
   semgrep:
     name: semgrep
     runs-on: ubuntu-latest
@@ -28,15 +47,29 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # The project's own rules must still catch their fixtures (.semgrep/*.ts).
+      - run: semgrep --test .semgrep/
       # Everything goes to SARIF and shows up as PR annotations (warning mode)...
-      - run: semgrep scan --metrics=off --config p/default --sarif-output=semgrep.sarif
+      - run: semgrep scan --metrics=off --config p/default --config .semgrep/ --sarif-output=semgrep.sarif
+      # Achados com `nosemgrep` (exceção justificada no código, regra 2.10 do AGENTS.md) vêm no SARIF
+      # com `suppressions` sem o `kind`, e o GitHub os mostra como alertas abertos. Saem antes do envio.
+      - run: |
+          python3 - <<'PY'
+          import json
+          with open('semgrep.sarif', encoding='utf-8') as f:
+              sarif = json.load(f)
+          for run in sarif['runs']:
+              run['results'] = [r for r in run.get('results', []) if not r.get('suppressions')]
+          with open('semgrep.sarif', 'w', encoding='utf-8') as f:
+              json.dump(sarif, f)
+          PY
       - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         if: always() && hashFiles('semgrep.sarif') != ''
         with:
           sarif_file: semgrep.sarif
           category: semgrep
       # ...but only ERROR severity blocks the merge.
-      - run: semgrep scan --metrics=off --config p/default --severity ERROR --error
+      - run: semgrep scan --metrics=off --config p/default --config .semgrep/ --severity ERROR --error
 
   secrets:
     name: secrets
