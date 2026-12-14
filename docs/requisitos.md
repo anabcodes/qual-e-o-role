@@ -1,6 +1,6 @@
-# Requisitos
+# Requisitos · Qual é o rolê?
 
-Versão de 13/12/2026, em revisão pela Ana (passo P0).
+Versão de 13/12/2026, aprovada no P0 e completada no P2.
 
 ## 1. Visão
 
@@ -142,8 +142,16 @@ entregue, e nenhuma pede cadastro ou chave.
 | [APIs da Wikimedia](https://foundation.wikimedia.org/wiki/Policy:Wikimedia_Foundation_User-Agent_Policy) | consultas na hora     | políticas de uso                                         | User-Agent com contato, chamadas em série e cache. Não revender o acesso à API, só o conteúdo.                                                 |
 | [MET Norway](https://api.met.no/doc/TermsOfService)                                        | Clima e céu                 | NLOD 2.0 e CC BY 4.0                                     | "Dados da MET Norway" e aviso de dado processado; User-Agent com contato; até 4 casas na coordenada; `Expires`; menos de 20 consultas/s; só pelo servidor; não parecer serviço do Yr ou do MET. |
 
-**A conferir no P2:** os limites do serviço de consulta do Wikidata e as fotos com pessoas identificáveis no Commons,
-que podem precisar de autorização para uso comercial.
+**Conferido no P2:**
+
+- **Wikidata:** o item do lugar é achado pelo nome (`wbsearchentities`), confirmado pela coordenada, e lido com
+  `wbgetentities`. Não usamos o serviço de consultas (SPARQL): a versão atual piora a partir de fevereiro de 2027, e
+  a nova não tem busca por proximidade. Os limites são folgados para o volume do projeto, e não há regra contra uso
+  comercial.
+- **Fotos com pessoas:** o uso comercial costuma exigir consentimento de quem aparece. Fotos do Commons marcadas com
+  "Personality rights warning" nunca são usadas.
+- **Overture:** os dados são públicos e lidos sem credencial. A versão (release) usada fica registrada no script
+  `gerar-cidade`.
 
 ## 6. Fora do escopo
 
@@ -154,6 +162,6 @@ que podem precisar de autorização para uso comercial.
 - Pagamentos na Base Mainnet (o README traz só a simulação de viabilidade).
 - Pagamento humano por MetaMask.
 
-## 7. Em aberto
+## 7. Cobertura inicial
 
-- Qual cidade é coberta primeiro.
+- Primeira cidade coberta: Campo Grande (MS).

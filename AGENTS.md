@@ -7,7 +7,7 @@ Leia tudo antes de começar. Na dúvida, pergunte antes de agir.
 - Pipeline de qualidade: [`docs/pipeline.md`](docs/pipeline.md)
 - Design (fonte de verdade): a definir (passo P3)
 
-## 1. O projeto
+## 1. O projeto: Qual é o rolê?
 
 Um agente que leva do "não sei o que fazer" ao rolê decidido, numa conversa. A pessoa diz o que está com vontade,
 ou que não sabe, e recebe poucas opções boas e perto, que combinam com a hora, com quem vai e com o tempo. A busca no
@@ -141,8 +141,8 @@ O buyer é um **agente autônomo, não um workflow**.
   quantas vezes e quando parar. **Não existe sequência fixa no código.**
 - Sugestão de framework (do projeto anterior): [Strands Agents](https://strandsagents.com/)
   (`@strands-agents/sdk`, TypeScript), com o **Claude Haiku 4.5** no Amazon Bedrock (barato e bom; a Ana já tem
-  acesso). O ID exato do modelo e o perfil de inferência (`us.`) são conferidos no console no P2 e ficam numa
-  configuração, não espalhados no código.
+  acesso). Perfil de inferência confirmado no P2: `us.anthropic.claude-haiku-4-5-20251001-v1:0`. Ele fica numa
+  configuração (`MODELO_ID`), não espalhado no código.
 - Ferramentas gratuitas (catálogo de ofertas e dados livres) e pagas (as rotas x402 do seller).
 
 O que **não** fica a cargo do modelo é garantido em código, dentro das ferramentas:
@@ -258,8 +258,8 @@ Atualize este quadro a cada passo concluído ou mudança de estado, na mesma bra
 | --- | --- | --- | --- |
 | Pipeline (fundação) | feito | PR #1 | — |
 | P1 · Fundação TypeScript | feito | PR #4 | — |
-| P0 · Produto e requisitos | em andamento | `docs/p0-requisitos` | revisão da Ana e PR |
-| P2 · Acessos e conferências | não começado | — | — |
+| P0 · Produto e requisitos | feito | PR #5 | — |
+| P2 · Acessos e conferências | em andamento | `docs/p2-acessos` | revisão da Ana e PR |
 | P3 · Design | não começado | — | — |
 | P4 · Infraestrutura (CDK) | não começado | — | — |
 | P5 · Lugares e busca grátis | não começado | — | — |
@@ -290,14 +290,21 @@ Atualize este quadro a cada passo concluído ou mudança de estado, na mesma bra
 - **Quem faz:** Ana. O agente entrega o checklist e responde dúvidas.
 - **Objetivo:** confirmar acessos e fechar as dúvidas de termos antes de escrever as integrações (regra 2.6).
   Nenhuma fonte do produto pede chave.
-- **Checklist:**
-  - Bedrock em `us-east-1`: ID do Claude Haiku 4.5 e perfil de inferência liberados na conta
-  - permissão para criar e usar o Bedrock Guardrails
-  - permissão do CloudFront: enquanto não houver, o deploy é sem CloudFront (seção 4)
-  - contato do User-Agent (MET Norway e Wikimedia): fica no `.env` local e numa configuração do deploy, nunca no
-    Git
-  - limites do serviço de consulta do Wikidata e regra para fotos do Commons com pessoas identificáveis
-  - versão (release) do Overture a usar e a primeira cidade coberta
+- **Resultado (13/12/2026):**
+  - Bedrock em `us-east-1`: acesso ao Claude Haiku 4.5 confirmado, perfil
+    `us.anthropic.claude-haiku-4-5-20251001-v1:0`
+  - Bedrock Guardrails: permissão confirmada
+  - permissões para o deploy (CloudFormation, IAM, S3, Lambda, API Gateway, DynamoDB, KMS, Cognito, Bedrock):
+    confirmadas
+  - CloudFront: ainda sem permissão; o deploy é sem CloudFront (seção 4)
+  - User-Agent: `QualEORole/1.0 (<contato>)`; o contato fica no `.env` local (`CONTATO_USER_AGENT`) e na
+    configuração do deploy, nunca no Git
+  - Wikidata: busca pelo nome (`wbsearchentities`) e dados por `wbgetentities`, conferindo a coordenada; sem
+    SPARQL, porque a versão atual piora em 2027 e a nova não tem busca por proximidade
+  - Commons: fotos marcadas com "Personality rights warning" nunca são usadas
+  - Overture: leitura pública, sem credencial; a versão (release) é fixada no P5, pelo catálogo público
+  - primeira cidade coberta: Campo Grande (MS)
+  - nome do app e do repositório: Qual é o rolê? (`anabcodes/qual-e-o-role`)
 - **Pronto quando:** cada item tem resposta e a conclusão está registrada nos requisitos.
 
 ### P3 · Design
