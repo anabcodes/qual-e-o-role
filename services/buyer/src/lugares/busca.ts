@@ -43,6 +43,8 @@ export interface Resultado {
   nomeDoTipo: string;
   lat: number;
   lon: number;
+  /** Rua e número, quando o Overture tem (M4). */
+  endereco?: string;
   /** Em linha reta, com uma casa decimal (RF-13). */
   distanciaKm: number;
   arLivre: boolean;
@@ -192,6 +194,7 @@ function paraResultado(lugar: Lugar, tipo: TipoDeLugar, distancia: number): Resu
     nomeDoTipo: tipo.nome,
     lat: lugar.lat,
     lon: lugar.lon,
+    ...(lugar.endereco !== undefined && { endereco: lugar.endereco }),
     distanciaKm: Math.round(distancia * 10) / 10,
     arLivre: tipo.arLivre,
     horario: AVISO_HORARIO,

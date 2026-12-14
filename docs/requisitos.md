@@ -45,7 +45,7 @@ categorias e atalhos clicáveis, e mostra os lugares em cartões e no mapa.
 | Id    | Requisito                                                                                                                                                                                                                       |
 | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | RF-12 | O sistema deve buscar, no banco de lugares, os lugares dos tipos escolhidos dentro do raio do modo de ir: 2 km a pé, 5 km de bicicleta e 10 km de carro.                                                                         |
-| RF-13 | O resultado deve aparecer no chat e no mapa, com o nome, o tipo e a distância em linha reta de cada lugar.                                                                                                                       |
+| RF-13 | O resultado deve aparecer no chat e no mapa, com o nome, o tipo, a distância em linha reta e, quando o banco tiver, o endereço de cada lugar (M4). O cartão e o balão da gota do lugar selecionado no mapa têm o link "Ver no Maps" (busca pelo nome, endereço e cidade), pelo Maps URLs do Google, abrindo numa aba nova. |
 | RF-14 | O sistema deve aplicar uma tabela de regras por tipo de lugar, versionada no repositório: período típico (não sugere balada de manhã), companhia (com crianças, tira bar e balada) e tamanho do grupo (grupo grande favorece lugares que comportam mais gente). |
 | RF-15 | Como o banco não tem horário de funcionamento, o período típico só ordena a lista, e todo cartão mostra "confirme o horário". O sistema nunca mostra um horário inventado.                                                          |
 | RF-16 | "Me surpreenda" deve sortear, dentro do raio, um lugar de um tipo raro na cidade.                                                                                                                                                  |
@@ -142,6 +142,7 @@ entregue; a BigDataCloud só dá nome à posição na tela, e esse dado não é 
 | [Wikimedia Commons](https://commons.wikimedia.org/wiki/Commons:Reusing_content_outside_Wikimedia) | fotos da Ficha e do Guia | por arquivo; o Commons não aceita licença só NC ou ND     | Autor e licença de cada foto, lidos da página do arquivo.                                                                                      |
 | [APIs da Wikimedia](https://foundation.wikimedia.org/wiki/Policy:Wikimedia_Foundation_User-Agent_Policy) | consultas na hora     | políticas de uso                                         | User-Agent com contato, chamadas em série e cache. Não revender o acesso à API, só o conteúdo.                                                 |
 | [MET Norway](https://api.met.no/doc/TermsOfService)                                        | Clima e céu                 | NLOD 2.0 e CC BY 4.0                                     | "Dados da MET Norway" e aviso de dado processado; User-Agent com contato; até 4 casas na coordenada; `Expires`; menos de 20 consultas/s; só pelo servidor; não parecer serviço do Yr ou do MET. |
+| [Google Maps URLs](https://developers.google.com/maps/documentation/urls/get-started) | link "Ver no Maps" (M4) | Termos de Serviço do Google e Termos Adicionais do Google Maps | Sem chave, sem conta e sem cobrança; linkar com texto ou botão não pede permissão. O app só monta o link (`api=1`, URL codificada, até 2.048 caracteres); nada sai do app até a pessoa tocar nele. Não usamos a marca nem conteúdo do Google Maps na tela. Termos lidos em 14/12/2026. |
 | [BigDataCloud, API grátis para o navegador](https://www.bigdatacloud.com/free-api/free-reverse-geocode-to-city-api) | bairro e cidade fora da cobertura (M3) | [termos](https://www.bigdatacloud.com/terms-and-conditions) e [uso justo](https://www.bigdatacloud.com/docs/article/fair-use-policy-for-free-client-side-reverse-geocoding-api) | Só no navegador e só com a posição atual do aparelho (Geolocation API): nunca com ponto marcado, guardado ou pelo servidor. Sem crédito exigido; proibido usar o nome ou a marca dela no site. Resultado não guardado. Termos lidos em 14/12/2026. |
 
 **Conferido no P2:**
@@ -154,6 +155,13 @@ entregue; a BigDataCloud só dá nome à posição na tela, e esse dado não é 
   "Personality rights warning" nunca são usadas.
 - **Overture:** os dados são públicos e lidos sem credencial. A versão (release) usada fica registrada no script
   `gerar-cidade`.
+
+**Conferido no M4 (14/12/2026):**
+
+- **Endereço:** vem da coluna `addresses` do próprio lugar no tema `places` do Overture (o primeiro endereço,
+  `freeform`), com a mesma licença do lugar. Não usamos o tema `addresses`, que tem outras licenças por país.
+  Cerca de 95% dos lugares de Campo Grande têm endereço; a qualidade varia (às vezes só a rua ou o shopping), e o
+  app mostra o texto como vem, sem completar.
 
 **Conferido no M3 (14/12/2026):**
 

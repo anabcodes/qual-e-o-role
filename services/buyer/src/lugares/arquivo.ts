@@ -33,6 +33,7 @@ function ehCidade(dado: unknown): dado is Cidade {
         typeof l.tipo === 'string' &&
         Number.isFinite(l.lat) &&
         Number.isFinite(l.lon) &&
+        (l.endereco === undefined || typeof l.endereco === 'string') &&
         Array.isArray(l.fontes),
     )
   );
