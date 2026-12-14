@@ -34,9 +34,9 @@ categorias e atalhos clicáveis, e mostra os lugares em cartões e no mapa.
 
 | Id | Requisito |
 | --- | --- |
-| RF-09 | Ao abrir o site, o frontend deve pedir a posição pela Geolocation API do navegador e usá-la como localização da pessoa. |
+| RF-09 | Ao abrir o site, o frontend deve pedir a posição pela Geolocation API do navegador e usá-la como localização da pessoa, também fora das cidades cobertas (M3). A pílula de localização mostra onde ela está: em uma cidade coberta, o lugar conhecido mais perto (até 1 km, do banco de lugares); fora, bairro e cidade pela geocodificação reversa no navegador. Sem nome, a pílula diz "sua localização atual". Um local escolhido à mão (mapa, nome ou chat) fica guardado só no aparelho e vale na próxima visita, até a pessoa tocar em "Usar minha localização atual". |
 | RF-10 | Se a pessoa negar a permissão ou o navegador não der a posição, o agente deve pedir no chat: "De onde você quer sair?". Ela responde com o nome de um lugar conhecido ("perto do Ibirapuera"), e o agente procura esse nome entre os lugares da cidade. Achou um só: a localização é atualizada e aparece no mapa. Achou vários: mostra as opções para ela clicar. Não achou: pede outro nome ou que marque no mapa. |
-| RF-11 | A pessoa pode mudar a localização a qualquer momento, dizendo no chat ou pelo botão "Mudar localização", que abre o mapa para marcar o ponto com um clique. A nova posição vale para as próximas buscas. |
+| RF-11 | A pessoa pode mudar a localização a qualquer momento, dizendo no chat ou pelo botão "Mudar localização", que abre o mapa para marcar o ponto com um clique e um campo "Digite um lugar conhecido", que procura o nome entre os lugares da cidade (vários resultados viram uma lista). A nova posição vale para as próximas buscas. |
 
 **Critério de aceite:** o agente nunca chuta uma posição. Sem posição confirmada, ele não busca lugares.
 
@@ -49,7 +49,7 @@ categorias e atalhos clicáveis, e mostra os lugares em cartões e no mapa.
 | RF-14 | O sistema deve aplicar uma tabela de regras por tipo de lugar, versionada no repositório: período típico (não sugere balada de manhã), companhia (com crianças, tira bar e balada) e tamanho do grupo (grupo grande favorece lugares que comportam mais gente). |
 | RF-15 | Como o banco não tem horário de funcionamento, o período típico só ordena a lista, e todo cartão mostra "confirme o horário". O sistema nunca mostra um horário inventado.                                                          |
 | RF-16 | "Me surpreenda" deve sortear, dentro do raio, um lugar de um tipo raro na cidade.                                                                                                                                                  |
-| RF-17 | O banco de lugares deve cobrir uma lista fixa de cidades, gerada por um script a partir do Overture Maps só com os tipos de lugar que o app usa. Fora dessas cidades, o sistema avisa que a região ainda não é coberta.             |
+| RF-17 | O banco de lugares deve cobrir uma lista fixa de cidades, gerada por um script a partir do Overture Maps só com os tipos de lugar que o app usa. Fora dessas cidades, o site continua aberto, com a posição real, e mostra um aviso que não bloqueia ("O app ainda não cobre <cidade>"); o agente avisa que a região não é coberta e não busca lugares. |
 
 ### Seller (rotas pagas)
 
@@ -114,7 +114,7 @@ mais caro e mais rico, mas só existe para lugares conhecidos. O Clima e céu é
 | RNF-03 | Todo dado mostrado vem de uma fonte da seção 5, com o horário da consulta. Mocks e respostas gravadas existem só nos testes.                                                     |
 | RNF-04 | As chamadas à MET Norway e à Wikimedia usam um User-Agent com o nome do app e um contato, e seguem o cache dos termos (na MET Norway: coordenada com até 4 casas, `Expires` e `If-Modified-Since`). O contato fica numa configuração (`.env` local e deploy), nunca no Git. |
 | RNF-05 | Cada tarefa tem um limite de chamadas de ferramentas e de turnos do agente, garantido no código.                                                                                 |
-| RNF-06 | A posição da pessoa é usada só durante a tarefa: vai no pedido para o agente e nunca é gravada. O histórico não guarda a coordenada exata, e o Clima e céu da região da pessoa (sem um lugar) é consultado com a coordenada em 2 casas (cerca de 1 km). Essa consulta fica guardada com a tarefa, como no extrato do orçamento, até o TTL de 7 dias, para o pedido seguinte da conversa reaproveitar o dado (RF-29). |
+| RNF-06 | A posição da pessoa é usada só durante a tarefa: vai no pedido para o agente e nunca é gravada. O histórico não guarda a coordenada exata, e o Clima e céu da região da pessoa (sem um lugar) é consultado com a coordenada em 2 casas (cerca de 1 km). Essa consulta fica guardada com a tarefa, como no extrato do orçamento, até o TTL de 7 dias, para o pedido seguinte da conversa reaproveitar o dado (RF-29).Um local escolhido à mão fica só no `localStorage` do aparelho, com a coordenada em 4 casas, nunca no servidor. Fora da cobertura, a posição atual do aparelho vai do navegador à BigDataCloud, para dar nome ao bairro e à cidade; o resultado não é guardado. |
 | RNF-07 | O deploy na AWS é manual, nunca por CI/CD. A CI só roda lint, testes e build.                                                                                                    |
 
 ## 4. Cenários de aceite
@@ -129,8 +129,9 @@ Os cenários usam uma cidade coberta e são repetidos na AWS com o teto configur
 
 ## 5. Fontes e termos de uso
 
-Termos lidos em 13/12/2026 nas páginas oficiais (regra 2.6). Todas permitem uso comercial e cobrar pelo dado
-entregue, e nenhuma pede cadastro ou chave.
+Termos lidos em 13/12/2026 nas páginas oficiais (regra 2.6), e os da BigDataCloud em 14/12/2026 (M3). Todas
+permitem uso comercial, e nenhuma pede cadastro ou chave. As fontes das rotas pagas permitem cobrar pelo dado
+entregue; a BigDataCloud só dá nome à posição na tela, e esse dado não é vendido nem guardado.
 
 | Fonte                                                                                      | Uso                         | Licença                                                  | Obrigações                                                                                                                                     |
 | ------------------------------------------------------------------------------------------ | --------------------------- | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -141,6 +142,7 @@ entregue, e nenhuma pede cadastro ou chave.
 | [Wikimedia Commons](https://commons.wikimedia.org/wiki/Commons:Reusing_content_outside_Wikimedia) | fotos da Ficha e do Guia | por arquivo; o Commons não aceita licença só NC ou ND     | Autor e licença de cada foto, lidos da página do arquivo.                                                                                      |
 | [APIs da Wikimedia](https://foundation.wikimedia.org/wiki/Policy:Wikimedia_Foundation_User-Agent_Policy) | consultas na hora     | políticas de uso                                         | User-Agent com contato, chamadas em série e cache. Não revender o acesso à API, só o conteúdo.                                                 |
 | [MET Norway](https://api.met.no/doc/TermsOfService)                                        | Clima e céu                 | NLOD 2.0 e CC BY 4.0                                     | "Dados da MET Norway" e aviso de dado processado; User-Agent com contato; até 4 casas na coordenada; `Expires`; menos de 20 consultas/s; só pelo servidor; não parecer serviço do Yr ou do MET. |
+| [BigDataCloud, API grátis para o navegador](https://www.bigdatacloud.com/free-api/free-reverse-geocode-to-city-api) | bairro e cidade fora da cobertura (M3) | [termos](https://www.bigdatacloud.com/terms-and-conditions) e [uso justo](https://www.bigdatacloud.com/docs/article/fair-use-policy-for-free-client-side-reverse-geocoding-api) | Só no navegador e só com a posição atual do aparelho (Geolocation API): nunca com ponto marcado, guardado ou pelo servidor. Sem crédito exigido; proibido usar o nome ou a marca dela no site. Resultado não guardado. Termos lidos em 14/12/2026. |
 
 **Conferido no P2:**
 
@@ -152,6 +154,13 @@ entregue, e nenhuma pede cadastro ou chave.
   "Personality rights warning" nunca são usadas.
 - **Overture:** os dados são públicos e lidos sem credencial. A versão (release) usada fica registrada no script
   `gerar-cidade`.
+
+**Conferido no M3 (14/12/2026):**
+
+- **Geocodificação reversa:** a BigDataCloud foi escolhida pela API grátis para o navegador, sem chave, que só dá
+  nome à posição atual do aparelho. O Nominatim (OpenStreetMap) ficou de fora: a política dele pede cache num
+  servidor próprio, troca de provedor sem atualizar o app e no máximo 1 consulta por segundo para o app inteiro.
+  Dentro da cobertura não há geocodificação: o nome vem do nosso banco de lugares.
 
 ## 6. Fora do escopo
 

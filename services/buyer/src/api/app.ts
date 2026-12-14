@@ -6,6 +6,8 @@ import { compradasQueValem } from '../agente/memoria.js';
 import { ESQUEMA_DO_PEDIDO, ID_DA_TAREFA } from '../agente/pedido.js';
 import type { PedidoDaTarefa, Resposta } from '../agente/tarefa.js';
 import { type RepositorioDeTarefas, VALIDADE_DA_TAREFA_DIAS } from '../agente/tarefas.js';
+import { localizarPorNome, lugarMaisPerto } from '../lugares/busca.js';
+import { type Cidade, cidadeQueCobre } from '../lugares/cidade.js';
 import type { Autenticar } from './autenticacao.js';
 
 /** O que a api usa do evento do API Gateway (HTTP API, formato 2.0). */
@@ -14,6 +16,7 @@ export interface EventoHttp {
   routeKey: string;
   headers?: Record<string, string | undefined>;
   pathParameters?: Record<string, string | undefined>;
+  queryStringParameters?: Record<string, string | undefined>;
   body?: string;
   isBase64Encoded?: boolean;
 }
@@ -32,6 +35,8 @@ export interface DependenciasDaApi {
   iniciarAgente: (evento: PedidoDaTarefa) => Promise<void>;
   /** Endereço da carteira do buyer, para as Opções avançadas. */
   enderecoDaCarteira: () => Promise<string>;
+  /** Os arquivos das cidades cobertas, para dar nome à posição e procurar lugares (M3). */
+  cidades: () => Promise<readonly Cidade[]>;
   agora?: () => Date;
   novoId?: () => string;
 }
@@ -48,6 +53,12 @@ export const PRAZO_DA_TAREFA_MS = 6 * 60_000;
 const TAMANHO_MAXIMO_DO_CORPO = 64 * 1024;
 
 const ESQUEMA_DO_TETO = z.strictObject({ teto: z.string().max(20) });
+
+const ESQUEMA_DA_POSICAO = z.strictObject({
+  lat: z.coerce.number().min(-90).max(90),
+  lon: z.coerce.number().min(-180).max(180),
+});
+const ESQUEMA_DO_NOME = z.strictObject({ nome: z.string().trim().min(3).max(120) });
 
 function json(statusCode: number, corpo: unknown): RespostaHttp {
   return {
@@ -159,6 +170,46 @@ export function criarApiDoBuyer(dependencias: DependenciasDaApi) {
           criadaEm: tarefa.criadaEm,
           ...(tarefa.concluidaEm !== undefined && { concluidaEm: tarefa.concluidaEm }),
           ...(tarefa.resposta !== undefined && { resposta: semCompradas(tarefa.resposta) }),
+        });
+      }
+
+      case 'GET /lugares/perto': {
+        // O lugar conhecido mais perto da posição, para a tela dizer "perto de …" (M3). A
+        // posição vem só na consulta e não é gravada (RNF-06).
+        const consulta = ESQUEMA_DA_POSICAO.safeParse(evento.queryStringParameters ?? {});
+        if (!consulta.success) return erro(400, 'Informe lat e lon.');
+        const posicao = consulta.data;
+        const definicao = cidadeQueCobre(posicao);
+        const cidade =
+          definicao && (await dependencias.cidades()).find((c) => c.id === definicao.id);
+        const lugar = cidade && lugarMaisPerto(cidade, posicao);
+        return json(200, {
+          lugar: lugar
+            ? { nome: lugar.nome, tipo: lugar.nomeDoTipo, distanciaKm: lugar.distanciaKm }
+            : null,
+        });
+      }
+
+      case 'GET /lugares/localizar': {
+        // "Digite um lugar conhecido" no Mudar localização (M3): a mesma busca pelo nome do agente.
+        const consulta = ESQUEMA_DO_NOME.safeParse(evento.queryStringParameters ?? {});
+        if (!consulta.success) return erro(400, 'Digite pelo menos 3 letras.');
+        const opcoes = (await dependencias.cidades()).flatMap((cidade) => {
+          const achado = localizarPorNome(cidade, consulta.data.nome);
+          return achado.status === 'um'
+            ? [achado.lugar]
+            : achado.status === 'varios'
+              ? achado.opcoes
+              : [];
+        });
+        return json(200, {
+          opcoes: opcoes.map((o) => ({
+            id: o.id,
+            nome: o.nome,
+            tipo: o.nomeDoTipo,
+            lat: o.lat,
+            lon: o.lon,
+          })),
         });
       }
 

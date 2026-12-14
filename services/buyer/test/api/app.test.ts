@@ -5,6 +5,7 @@ import { TarefasEmMemoria } from '../../src/agente/tarefas.js';
 import { criarApiDoBuyer, type EventoHttp, PRAZO_DA_TAREFA_MS } from '../../src/api/app.js';
 import { autenticacao } from '../../src/api/autenticacao.js';
 import { OrcamentoEmMemoria } from '../../src/carteira/orcamento.js';
+import { CIDADE, PARQUE, PERTO_DO_PARQUE } from '../agente/ajuda.js';
 import { cognitoFalso } from './cognito-falso.js';
 
 const ANA = 'sub-ana';
@@ -31,12 +32,19 @@ function montar(opcoes: { agenteFalha?: boolean; carteiraFalha?: boolean } = {})
     iniciarAgente,
     enderecoDaCarteira: () =>
       opcoes.carteiraFalha ? Promise.reject(new Error('KMS')) : Promise.resolve(CARTEIRA),
+    cidades: () => Promise.resolve([CIDADE]),
     agora: () => agora,
     novoId: () => `tarefa-${String(++ids).padStart(4, '0')}`,
   });
   const chamar = (
     routeKey: string,
-    opcoesDoPedido: { token?: string; corpo?: unknown; id?: string; base64?: boolean } = {},
+    opcoesDoPedido: {
+      token?: string;
+      corpo?: unknown;
+      id?: string;
+      base64?: boolean;
+      consulta?: Record<string, string>;
+    } = {},
   ) => {
     const corpo =
       opcoesDoPedido.corpo === undefined ? undefined : JSON.stringify(opcoesDoPedido.corpo);
@@ -47,6 +55,7 @@ function montar(opcoes: { agenteFalha?: boolean; carteiraFalha?: boolean } = {})
           ? {}
           : { authorization: `Bearer ${opcoesDoPedido.token}` },
       ...(opcoesDoPedido.id !== undefined && { pathParameters: { id: opcoesDoPedido.id } }),
+      ...(opcoesDoPedido.consulta && { queryStringParameters: opcoesDoPedido.consulta }),
       ...(corpo !== undefined && {
         body: opcoesDoPedido.base64 ? Buffer.from(corpo).toString('base64') : corpo,
         isBase64Encoded: opcoesDoPedido.base64 === true,
@@ -73,7 +82,14 @@ const PEDIDO = {
 };
 
 describe('sem token válido: 401 e nada é criado (RF-36)', () => {
-  const ROTAS = ['POST /tarefas', 'GET /tarefas/{id}', 'GET /config', 'PUT /config/teto'];
+  const ROTAS = [
+    'POST /tarefas',
+    'GET /tarefas/{id}',
+    'GET /config',
+    'PUT /config/teto',
+    'GET /lugares/perto',
+    'GET /lugares/localizar',
+  ];
 
   it.each(ROTAS)('%s sem token', async (rota) => {
     const { chamar, tarefas, orcamento, iniciarAgente } = montar();
@@ -317,6 +333,78 @@ describe('memória das compras na conversa (M1.1)', () => {
       id: 'tarefa-0001',
     });
     expect(resposta.json.resposta).toEqual({ texto: 'Pronto' });
+  });
+});
+
+describe('lugares para a tela (M3)', () => {
+  it('GET /lugares/perto dá o lugar conhecido mais perto, até 1 km', async () => {
+    const { chamar, cognito } = montar();
+    const token = cognito.token(ANA);
+    const parque = CIDADE.lugares.find((l) => l.id === PARQUE);
+    if (!parque) throw new Error('Sem o parque no recorte.');
+    const noParque = await chamar('GET /lugares/perto', {
+      token,
+      consulta: { lat: String(parque.lat), lon: String(parque.lon) },
+    });
+    expect(noParque.statusCode).toBe(200);
+    expect(noParque.json.lugar).toMatchObject({ distanciaKm: 0, tipo: 'Parque' });
+
+    const resposta = await chamar('GET /lugares/perto', {
+      token,
+      consulta: { lat: String(PERTO_DO_PARQUE.lat), lon: String(PERTO_DO_PARQUE.lon) },
+    });
+    expect(resposta.json.lugar).toMatchObject({ nome: expect.any(String) as string });
+  });
+
+  it('fora da cobertura, ou sem lugar perto, o lugar é nulo', async () => {
+    const { chamar, cognito } = montar();
+    const token = cognito.token(ANA);
+    const paulista = await chamar('GET /lugares/perto', {
+      token,
+      consulta: { lat: '-23.5614', lon: '-46.6559' },
+    });
+    expect(paulista.json).toEqual({ lugar: null });
+  });
+
+  it('GET /lugares/perto recusa posição inválida', async () => {
+    const { chamar, cognito } = montar();
+    const token = cognito.token(ANA);
+    for (const consulta of [
+      {},
+      { lat: '100', lon: '0' },
+      { lat: 'x', lon: '0' },
+      { lat: '1', lon: '1', a: '1' },
+    ]) {
+      expect((await chamar('GET /lugares/perto', { token, consulta })).statusCode).toBe(400);
+    }
+  });
+
+  it('GET /lugares/localizar procura pelo nome, como o agente', async () => {
+    const { chamar, cognito } = montar();
+    const token = cognito.token(ANA);
+    const resposta = await chamar('GET /lugares/localizar', {
+      token,
+      consulta: { nome: 'nações indígenas' },
+    });
+    expect(resposta.statusCode).toBe(200);
+    const opcoes = resposta.json.opcoes as { id: string; nome: string; lat: number }[];
+    expect(opcoes.length).toBeGreaterThan(0);
+    expect(opcoes[0]).toEqual({
+      id: expect.any(String) as string,
+      nome: expect.stringMatching(/Nações Indígenas/) as string,
+      tipo: expect.any(String) as string,
+      lat: expect.any(Number) as number,
+      lon: expect.any(Number) as number,
+    });
+
+    const nada = await chamar('GET /lugares/localizar', {
+      token,
+      consulta: { nome: 'zzzz lugar que não existe' },
+    });
+    expect(nada.json).toEqual({ opcoes: [] });
+    for (const consulta of [{}, { nome: 'ab' }]) {
+      expect((await chamar('GET /lugares/localizar', { token, consulta })).statusCode).toBe(400);
+    }
   });
 });
 

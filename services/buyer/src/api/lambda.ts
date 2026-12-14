@@ -1,9 +1,11 @@
 import { KMSClient } from '@aws-sdk/client-kms';
 import { InvokeCommand, LambdaClient } from '@aws-sdk/client-lambda';
+import { S3Client } from '@aws-sdk/client-s3';
 import type { PedidoDaTarefa } from '../agente/tarefa.js';
 import { TarefasDynamo } from '../agente/tarefas.js';
 import { carteiraKms } from '../carteira/kms.js';
 import { OrcamentoDynamo } from '../carteira/orcamento.js';
+import { cidadesDoBucket } from '../lugares/bucket.js';
 import {
   criarApiDoBuyer,
   type DependenciasDaApi,
@@ -19,6 +21,7 @@ export interface ConfigApi {
   chaveCarteiraId: string;
   userPoolId: string;
   clienteWebId: string;
+  bucketCidades: string;
 }
 
 const VARIAVEIS = {
@@ -28,6 +31,7 @@ const VARIAVEIS = {
   chaveCarteiraId: 'CHAVE_CARTEIRA_ID',
   userPoolId: 'USER_POOL_ID',
   clienteWebId: 'CLIENTE_WEB_ID',
+  bucketCidades: 'BUCKET_CIDADES',
 } as const satisfies Record<keyof ConfigApi, string>;
 
 /** Configuração da api do buyer, só do ambiente (CDK). */
@@ -81,6 +85,7 @@ export function dependenciasDaAws(config: ConfigApi): DependenciasDaApi {
     orcamento: new OrcamentoDynamo(config.tabelaOrcamento),
     iniciarAgente: iniciarPelaLambda(new LambdaClient({}), config.funcaoAgente),
     enderecoDaCarteira: enderecoPeloKms(new KMSClient({}), config.chaveCarteiraId),
+    cidades: cidadesDoBucket(new S3Client({}), config.bucketCidades),
   };
 }
 

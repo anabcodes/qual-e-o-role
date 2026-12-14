@@ -80,6 +80,7 @@ const api = criarApiDoBuyer({
   tarefas,
   orcamento,
   enderecoDaCarteira: async () => (await daCarteira()).address,
+  cidades: () => cidades,
   iniciarAgente: (pedido) => {
     // Como a invocação assíncrona da Lambda: a api responde 202 e o agente roda em seguida.
     void executarTarefa(pedido, {
@@ -133,7 +134,13 @@ createServer((entrada, saida) => {
   }
   lerCorpo(entrada)
     .then((corpo) =>
-      servidor({ metodo: entrada.method ?? 'GET', caminho: url.pathname, cabecalhos, corpo }),
+      servidor({
+        metodo: entrada.method ?? 'GET',
+        caminho: url.pathname,
+        consulta: Object.fromEntries(url.searchParams),
+        cabecalhos,
+        corpo,
+      }),
     )
     .then((resposta) => {
       saida.writeHead(resposta.statusCode, resposta.headers).end(resposta.body);

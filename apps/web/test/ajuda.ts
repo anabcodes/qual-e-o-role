@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import type { ApiDoBuyer } from '../src/api.js';
+import type { ApiDoBuyer, LugarAchado, LugarPerto } from '../src/api.js';
 import type { Autenticacao } from '../src/autenticacao.js';
 import type { ConfigDoBuyer, Resposta, Tarefa } from '../src/tipos.js';
 
@@ -227,8 +227,31 @@ export function apiFalsa(respostas: (Resposta | Partial<Tarefa>)[] = []) {
       teto = novo;
       return Promise.resolve();
     }),
+    lugarPerto: vi.fn<ApiDoBuyer['lugarPerto']>(() => Promise.resolve<LugarPerto | null>(null)),
+    localizar: vi.fn<ApiDoBuyer['localizar']>(() => Promise.resolve<LugarAchado[]>([])),
   } satisfies ApiDoBuyer;
   return api;
+}
+
+/** Um localStorage só do teste, para um teste não herdar o local guardado por outro. */
+export function armazenamentoFalso(inicial: Record<string, string> = {}): Storage {
+  const dados = new Map(Object.entries(inicial));
+  return {
+    get length() {
+      return dados.size;
+    },
+    key: (i: number) => [...dados.keys()][i] ?? null,
+    getItem: (chave: string) => dados.get(chave) ?? null,
+    setItem: (chave: string, valor: string) => {
+      dados.set(chave, valor);
+    },
+    removeItem: (chave: string) => {
+      dados.delete(chave);
+    },
+    clear: () => {
+      dados.clear();
+    },
+  };
 }
 
 export function autenticacaoFalsa(parcial: Partial<Autenticacao> = {}): Autenticacao {

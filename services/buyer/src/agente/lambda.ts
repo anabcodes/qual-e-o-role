@@ -1,10 +1,9 @@
 import { InvokeCommand, LambdaClient } from '@aws-sdk/client-lambda';
-import { GetObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { S3Client } from '@aws-sdk/client-s3';
 import { BedrockModel } from '@strands-agents/sdk/models/bedrock';
 import type { PedidoDeCompra, ResultadoDaCompra } from '../carteira/compra.js';
 import { OrcamentoDynamo } from '../carteira/orcamento.js';
-import { lerCidade, nomeDoArquivo } from '../lugares/arquivo.js';
-import { type Cidade, CIDADES } from '../lugares/cidade.js';
+import { cidadesDoBucket } from '../lugares/bucket.js';
 import { type ConfigAgente, lerConfigAgente } from './config.js';
 import { type DependenciasDoAgente, executarTarefa, type PedidoDaTarefa } from './tarefa.js';
 import { ESQUEMA_DO_EVENTO } from './pedido.js';
@@ -23,27 +22,9 @@ export function lerEvento(evento: unknown): PedidoDaTarefa | undefined {
   };
 }
 
-const TIMEOUT_DO_CATALOGO_MS = 5_000;
+export { cidadesDoBucket };
 
-/** Lê os arquivos das cidades cobertas do bucket, uma vez por instância. */
-export function cidadesDoBucket(s3: S3Client, bucket: string): () => Promise<readonly Cidade[]> {
-  let cidades: Promise<readonly Cidade[]> | undefined;
-  return () => {
-    cidades ??= Promise.all(
-      CIDADES.map(async ({ id }) => {
-        const objeto = await s3.send(
-          new GetObjectCommand({ Bucket: bucket, Key: nomeDoArquivo(id) }),
-        );
-        if (!objeto.Body) throw new Error(`Arquivo da cidade ${id} vazio.`);
-        return lerCidade(await objeto.Body.transformToByteArray());
-      }),
-    ).catch((erro: unknown) => {
-      cidades = undefined;
-      throw erro;
-    });
-    return cidades;
-  };
-}
+const TIMEOUT_DO_CATALOGO_MS = 5_000;
 
 /** Chama a Lambda de pagamento só com `{ tarefaId, url }` (RF-30). */
 export function pagarPelaLambda(

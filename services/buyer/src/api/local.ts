@@ -41,6 +41,8 @@ export function rotaLocal(
   metodo: string,
   caminho: string,
 ): Pick<EventoHttp, 'routeKey' | 'pathParameters'> {
+  // O que vem depois do "?" vira a consulta (`queryStringParameters`), à parte.
+  caminho = caminho.split('?')[0] ?? caminho;
   const tarefa = /^\/tarefas\/([^/]+)$/.exec(caminho);
   if (metodo === 'GET' && tarefa?.[1] !== undefined) {
     return { routeKey: 'GET /tarefas/{id}', pathParameters: { id: decodeURIComponent(tarefa[1]) } };
@@ -51,6 +53,8 @@ export function rotaLocal(
 export interface PedidoLocal {
   metodo: string;
   caminho: string;
+  /** A consulta da URL (o que vem depois do "?"). */
+  consulta?: Record<string, string>;
   cabecalhos: Record<string, string | undefined>;
   corpo: string;
 }
@@ -102,6 +106,7 @@ export function servidorLocal(opcoes: {
       resposta = await opcoes.api({
         ...rotaLocal(pedido.metodo, pedido.caminho),
         headers: pedido.cabecalhos,
+        ...(pedido.consulta && { queryStringParameters: pedido.consulta }),
         ...(pedido.corpo !== '' && { body: pedido.corpo }),
       });
     }

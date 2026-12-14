@@ -8,8 +8,11 @@ import { Login, regrasDaSenha } from '../src/componentes/Login.js';
 import { primeiraFrase } from '../src/componentes/CartaoDeLugar.js';
 import { linkSeguro } from '../src/componentes/Creditos.js';
 import { Principal } from '../src/componentes/Principal.js';
+import type { Geocodificar } from '../src/geocodificacao.js';
+import { CHAVE_DO_LOCAL } from '../src/localizacao.js';
 import {
   apiFalsa,
+  armazenamentoFalso,
   autenticacaoFalsa,
   geoQueResponde,
   PERGUNTA,
@@ -39,10 +42,32 @@ function telaLarga(larga: boolean) {
   }));
 }
 
-function abrir(api = apiFalsa(), geo: Geolocation = geoQueResponde(VOCE)) {
+/** A pílula aparece duas vezes (cabeçalho largo e estreito); qualquer uma abre o Mudar. */
+function abrirMudar() {
+  const [pilula] = screen.getAllByRole('button', { name: /Mudar/ });
+  if (pilula) fireEvent.click(pilula);
+}
+
+function abrir(
+  api = apiFalsa(),
+  geo: Geolocation = geoQueResponde(VOCE),
+  {
+    armazenamento = armazenamentoFalso(),
+    geocodificar = vi.fn<Geocodificar>(() => Promise.resolve(undefined)),
+  }: { armazenamento?: Storage; geocodificar?: Geocodificar } = {},
+) {
   const aoSair = vi.fn();
-  render(<Principal api={api} geolocalizacao={geo} aoSair={aoSair} intervaloMs={1} />);
-  return { api, aoSair };
+  render(
+    <Principal
+      api={api}
+      geolocalizacao={geo}
+      aoSair={aoSair}
+      intervaloMs={1}
+      armazenamento={armazenamento}
+      geocodificar={geocodificar}
+    />,
+  );
+  return { api, aoSair, armazenamento };
 }
 
 describe('login', () => {
@@ -384,17 +409,80 @@ describe('localização', () => {
     expect(screen.getAllByText('ponto marcado no mapa').length).toBeGreaterThan(0);
   });
 
-  it('fora de Campo Grande, oferece escolher um ponto', () => {
+  it('fora de Campo Grande, mostra onde a pessoa está e avisa sem bloquear (M3)', async () => {
     const geo = geoQueResponde(SAO_PAULO);
-    abrir(apiFalsa(), geo);
-    screen.getByText('Ainda não chegamos aí');
-    fireEvent.click(screen.getByRole('button', { name: 'Tentar minha localização de novo' }));
-    expect(geo.consultas).toBe(2);
-    fireEvent.click(screen.getByRole('button', { name: 'Escolher um ponto em Campo Grande' }));
+    const geocodificar = vi.fn<Geocodificar>(() =>
+      Promise.resolve({ texto: 'Bela Vista, São Paulo', cidade: 'São Paulo' }),
+    );
+    const { api } = abrir(apiFalsa([respostaVazia({ texto: 'Ainda não cubro aí.' })]), geo, {
+      geocodificar,
+    });
+    await screen.findByText(/O app ainda não cobre São Paulo/);
+    expect(screen.getAllByText('Bela Vista, São Paulo').length).toBeGreaterThan(0);
+    expect(geocodificar).toHaveBeenCalledWith(SAO_PAULO);
+    // O chat continua aberto e a posição vai junto: o agente responde fora da cobertura.
+    fireEvent.click(screen.getByRole('button', { name: /Me surpreenda/ }));
+    expect(api.iniciarTarefa).toHaveBeenCalledWith(expect.objectContaining({ posicao: SAO_PAULO }));
+    await screen.findByText('Ainda não cubro aí.');
+  });
+
+  it('sem nome para o local, a pílula diz que usa a localização atual (M3)', async () => {
+    abrir(apiFalsa(), geoQueResponde(SAO_PAULO));
+    await screen.findByText(/O app ainda não cobre a sua região/);
+    expect(screen.getAllByText('sua localização atual').length).toBeGreaterThan(0);
+  });
+
+  it('em Campo Grande, a pílula mostra o lugar conhecido mais perto (M3)', async () => {
+    const api = apiFalsa();
+    api.lugarPerto.mockResolvedValue({ nome: 'Praça das Araras', tipo: 'Praça', distanciaKm: 0.2 });
+    abrir(api);
+    expect((await screen.findAllByText('Praça das Araras')).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/O app ainda não cobre/)).toBeNull();
+  });
+
+  it('busca um lugar pelo nome no Mudar, guarda e usa de novo (M3)', async () => {
+    const api = apiFalsa();
+    api.localizar.mockResolvedValueOnce([]);
+    api.localizar.mockRejectedValueOnce(new Error('x'));
+    api.localizar.mockResolvedValueOnce([
+      { id: 'a', nome: 'UFMS', tipo: 'Universidade', lat: VOCE.lat, lon: VOCE.lon },
+      { id: 'b', nome: 'UFMS Pantanal', tipo: 'Universidade', lat: -20.5, lon: -54.6 },
+    ]);
+    const { armazenamento } = abrir(api);
+    abrirMudar();
+    const campo = screen.getByLabelText('Digite um lugar conhecido');
+    const buscar = screen.getByRole('button', { name: 'Buscar' });
+    fireEvent.change(campo, { target: { value: 'uf' } });
+    expect(buscar.hasAttribute('disabled')).toBe(true);
+    fireEvent.change(campo, { target: { value: 'ufms' } });
+    fireEvent.click(buscar);
+    await screen.findByText(/Não achei esse lugar/);
+    fireEvent.click(buscar);
+    await screen.findByText(/Não consegui procurar agora/);
+    fireEvent.click(buscar);
+    const lista = await screen.findByRole('list', { name: 'Lugares encontrados' });
+    expect(api.localizar).toHaveBeenCalledWith('ufms');
+    fireEvent.click(within(lista).getByRole('button', { name: /UFMS Pantanal/ }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getAllByText('UFMS Pantanal').length).toBeGreaterThan(0);
+    expect(JSON.parse(armazenamento.getItem(CHAVE_DO_LOCAL) ?? '')).toEqual({
+      lat: -20.5,
+      lon: -54.6,
+      origem: 'nome',
+      nome: 'UFMS Pantanal',
+    });
+    cleanup();
+
+    // Na próxima visita, o local guardado vale sem perguntar ao aparelho.
+    const geo = geoQueResponde(SAO_PAULO);
+    abrir(apiFalsa(), geo, { armazenamento });
+    expect(screen.getAllByText('UFMS Pantanal').length).toBeGreaterThan(0);
+    expect(geo.consultas).toBe(0);
+    abrirMudar();
     fireEvent.click(screen.getByRole('button', { name: 'Usar minha localização atual' }));
-    screen.getByText('Ainda não chegamos aí');
-    fireEvent.click(screen.getByRole('button', { name: 'Escolher um ponto em Campo Grande' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Voltar' }));
+    expect(geo.consultas).toBe(1);
+    expect(armazenamento.getItem(CHAVE_DO_LOCAL)).toBeNull();
+    await screen.findByText(/O app ainda não cobre/);
   });
 });
 

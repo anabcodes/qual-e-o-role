@@ -1,4 +1,4 @@
-import type { EstadoDaLocalizacao } from '../localizacao.js';
+import type { EstadoDaLocalizacao, NomeDoLocal } from '../localizacao.js';
 import { IconeAjustes, IconeLocal, IconeSemLocal } from './Icones.js';
 
 export function Logo() {
@@ -12,30 +12,37 @@ export function Logo() {
   );
 }
 
-/** O ponto de partida atual. Sem serviço de endereço, mostra de onde veio a posição. */
-function descricao(estado: EstadoDaLocalizacao): { antes: string; destaque: string } {
-  switch (estado.tipo) {
-    case 'procurando':
-      return { antes: 'Procurando', destaque: 'sua localização…' };
-    case 'pronta':
-      if (estado.nome !== undefined) return { antes: 'Você está perto de', destaque: estado.nome };
-      return estado.origem === 'mapa'
-        ? { antes: 'Saindo do', destaque: 'ponto marcado no mapa' }
-        : { antes: 'Usando', destaque: 'sua localização atual' };
-    case 'negada':
-    case 'fora':
-      return { antes: '', destaque: 'Sem localização' };
+/**
+ * O ponto de partida atual, com nome quando há (M3): o lugar escolhido, o lugar conhecido mais
+ * perto ou, fora da cobertura, bairro e cidade.
+ */
+function descricao(
+  estado: Exclude<EstadoDaLocalizacao, { tipo: 'negada' }>,
+  local: NomeDoLocal,
+): { antes: string; destaque: string } {
+  if (estado.tipo === 'procurando') return { antes: 'Procurando', destaque: 'sua localização…' };
+  if (estado.nome !== undefined) return { antes: 'Saindo de perto de', destaque: estado.nome };
+  if (estado.origem === 'aparelho') {
+    if (local.nome === undefined) return { antes: 'Usando', destaque: 'sua localização atual' };
+    return estado.coberta
+      ? { antes: 'Você está perto de', destaque: local.nome }
+      : { antes: 'Você está em', destaque: local.nome };
   }
+  return local.nome !== undefined
+    ? { antes: 'Saindo de perto de', destaque: local.nome }
+    : { antes: 'Saindo do', destaque: 'ponto marcado no mapa' };
 }
 
 export function Localizacao({
   estado,
+  local = {},
   aoMudar,
 }: {
   estado: EstadoDaLocalizacao;
+  local?: NomeDoLocal;
   aoMudar: () => void;
 }) {
-  if (estado.tipo === 'negada' || estado.tipo === 'fora') {
+  if (estado.tipo === 'negada') {
     return (
       <button type="button" className="local local-sem" onClick={aoMudar}>
         <IconeSemLocal tamanho={14} />
@@ -43,7 +50,7 @@ export function Localizacao({
       </button>
     );
   }
-  const { antes, destaque } = descricao(estado);
+  const { antes, destaque } = descricao(estado, local);
   return (
     <button type="button" className="local" onClick={aoMudar}>
       <IconeLocal tamanho={16} />

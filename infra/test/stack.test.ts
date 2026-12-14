@@ -147,7 +147,14 @@ describe('stack Qual é o rolê?', () => {
     ]) {
       expect(porChave.find((r) => r.chave === chave)?.tipo ?? 'NONE').toBe('NONE');
     }
-    for (const chave of ['POST /tarefas', 'GET /tarefas/{id}', 'GET /config', 'PUT /config/teto']) {
+    for (const chave of [
+      'POST /tarefas',
+      'GET /tarefas/{id}',
+      'GET /config',
+      'PUT /config/teto',
+      'GET /lugares/perto',
+      'GET /lugares/localizar',
+    ]) {
       expect(porChave.find((r) => r.chave === chave)?.tipo).toBe('JWT');
     }
   });
@@ -161,6 +168,17 @@ describe('stack Qual é o rolê?', () => {
           GUARDRAIL_VERSAO: Match.anyValue(),
           BUCKET_CIDADES: Match.anyValue(),
           SELLER_URL: Match.anyValue(),
+        }),
+      },
+    });
+  });
+
+  it('a api do buyer lê os arquivos de cidade, para as rotas de lugares (M3)', () => {
+    template().hasResourceProperties('AWS::Lambda::Function', {
+      Environment: {
+        Variables: Match.objectLike({
+          FUNCAO_AGENTE: Match.anyValue(),
+          BUCKET_CIDADES: Match.anyValue(),
         }),
       },
     });
