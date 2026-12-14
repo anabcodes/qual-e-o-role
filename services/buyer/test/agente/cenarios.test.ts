@@ -125,6 +125,28 @@ describe('cenários do desafio (P8, com o modelo roteirizado)', () => {
     expect(resposta.lugares[0]?.guia).toMatchObject({ encontrado: false });
   });
 
+  it('Guia sem artigo: o agente compra a Ficha do mesmo lugar, e só ela é cobrada (M1)', async () => {
+    const { dependencias } = await montar([
+      usar('localizar_por_nome', { nome: 'Horto Florestal' }),
+      usar('comprar_guia', { lugarId: HORTO, motivo: 'Mostrar fotos e detalhes do horto.' }),
+      usar('comprar_ficha', { lugarId: HORTO, motivo: 'Sem artigo: confirmar o que é o horto.' }),
+      usar('mostrar_lugares', { ids: [HORTO] }),
+      responder('O Horto Florestal fica pertinho; a Ficha confirma o que ele é.'),
+    ]);
+    const resposta = await executarTarefa(
+      { tarefaId: TAREFA, mensagem: 'Tem fotos do Horto Florestal? Queria saber mais.' },
+      dependencias,
+    );
+
+    expect(resposta.compras).toEqual([
+      expect.objectContaining({ oferta: 'guia', estado: 'liberada' }),
+      expect.objectContaining({ oferta: 'ficha', valor: '0.01', estado: 'confirmada' }),
+    ]);
+    expect(resposta.total.gasto).toBe('0.01');
+    expect(resposta.lugares[0]?.guia).toMatchObject({ encontrado: false });
+    expect(resposta.lugares[0]?.ficha).toBeDefined();
+  });
+
   it('dados grátis suficientes: sinuca de carro à noite, gasto zero', async () => {
     const { dependencias, pagar, modelo } = await montar([
       usar('buscar_lugares', {
