@@ -25,8 +25,8 @@ export const LIMITES = {
   chamadas: 16,
   /** Turnos do modelo (uma chamada ao modelo e as ferramentas que ela pede). */
   turnos: 12,
-  /** Perguntas por pedido (RF-04). */
-  perguntas: 2,
+  /** Perguntas por pedido (RF-04): o agente recomenda antes de perguntar. */
+  perguntas: 1,
   /** Lugares mostrados na resposta. */
   lugares: 5,
 } as const;
@@ -79,13 +79,18 @@ export class Sessao {
   pergunta: Pergunta | undefined;
   perguntas = 0;
   chamadas = 0;
+  /** Buscas grátis feitas nesta tarefa (buscar, surpreender e localizar). */
+  buscas = 0;
   /** Motivo de cada compra, pela URL, como o agente o declarou ao comprar. */
   readonly motivos = new Map<string, string>();
   readonly entregas: Entrega[] = [];
   /** Dados de pedidos anteriores da conversa usados de novo, sem nova cobrança (M1.1). */
   readonly reaproveitados: Comprada[] = [];
-  /** Padrões usados no lugar do que a pessoa não disse (RF-03). */
-  readonly padroes = new Set<string>();
+  /**
+   * Padrões usados no lugar do que a pessoa não disse (RF-03), pela busca que trouxe cada lugar.
+   * A resposta mostra só os padrões dos lugares que aparecem nela.
+   */
+  readonly padroesDoLugar = new Map<string, readonly string[]>();
   readonly avisos = new Set<string>();
   /** Lugar escolhido pela pessoa como ponto de partida (RF-10). */
   partida: { nome: string; lat: number; lon: number } | undefined;
@@ -197,22 +202,31 @@ export function criarFerramentas(sessao: Sessao, dependencias: DependenciasDasFe
     return { cidade, posicao: sessao.posicao };
   };
 
-  const contexto = (entrada: z.infer<typeof contextoDaBusca>, posicao: Posicao): Contexto => {
-    if (entrada.modo === undefined)
-      sessao.padroes.add(`a pé (até ${String(RAIO_POR_MODO.a_pe)} km)`);
+  const contexto = (
+    entrada: z.infer<typeof contextoDaBusca>,
+    posicao: Posicao,
+  ): { filtro: Contexto; padroes: string[] } => {
     const periodo = entrada.periodo ?? periodoDe(dependencias.agora());
-    if (entrada.periodo === undefined) sessao.padroes.add(`agora (${NOME_DO_PERIODO[periodo]})`);
-    return {
+    const padroes = [
+      ...(entrada.modo === undefined ? [`a pé (até ${String(RAIO_POR_MODO.a_pe)} km)`] : []),
+      ...(entrada.periodo === undefined ? [`agora (${NOME_DO_PERIODO[periodo]})`] : []),
+    ];
+    const filtro: Contexto = {
       posicao,
       periodo,
       ...(entrada.modo !== undefined && { modo: entrada.modo }),
       ...(entrada.companhia !== undefined && { companhia: entrada.companhia }),
       ...(entrada.grupoGrande !== undefined && { grupoGrande: entrada.grupoGrande }),
     };
+    return { filtro, padroes };
   };
 
-  const registrar = (lugares: readonly Resultado[]) => {
-    for (const lugar of lugares) sessao.vistos.set(lugar.id, lugar);
+  /** Guarda os lugares devolvidos e, se vieram de uma busca, os padrões que ela supôs. */
+  const registrar = (lugares: readonly Resultado[], padroes?: readonly string[]) => {
+    for (const lugar of lugares) {
+      sessao.vistos.set(lugar.id, lugar);
+      if (padroes) sessao.padroesDoLugar.set(lugar.id, padroes);
+    }
   };
 
   const buscar = tool({
@@ -227,15 +241,16 @@ export function criarFerramentas(sessao: Sessao, dependencias: DependenciasDasFe
     }),
     callback: (entrada) => {
       if (!sessao.contar()) return LIMITE_ATINGIDO;
+      sessao.buscas += 1;
       const onde = ondeBuscar();
       if ('estado' in onde) return onde;
-      const filtro = contexto(entrada, onde.posicao);
+      const { filtro, padroes } = contexto(entrada, onde.posicao);
       const lugares = buscarLugares(onde.cidade, {
         ...filtro,
         ...(entrada.categoria !== undefined && { categoria: entrada.categoria }),
         ...(entrada.tipos !== undefined && { tipos: entrada.tipos }),
       });
-      registrar(lugares);
+      registrar(lugares, padroes);
       const modo = filtro.modo ?? 'a_pe';
       return {
         raioKm: RAIO_POR_MODO[modo],
@@ -256,15 +271,13 @@ export function criarFerramentas(sessao: Sessao, dependencias: DependenciasDasFe
     inputSchema: contextoDaBusca,
     callback: (entrada) => {
       if (!sessao.contar()) return LIMITE_ATINGIDO;
+      sessao.buscas += 1;
       const onde = ondeBuscar();
       if ('estado' in onde) return onde;
-      const lugar = meSurpreenda(
-        onde.cidade,
-        contexto(entrada, onde.posicao),
-        dependencias.sortear,
-      );
+      const { filtro, padroes } = contexto(entrada, onde.posicao);
+      const lugar = meSurpreenda(onde.cidade, filtro, dependencias.sortear);
       if (!lugar) return { lugar: null, dica: 'Nada no raio. Tente um modo com raio maior.' };
-      registrar([lugar]);
+      registrar([lugar], padroes);
       return { lugar: lugarParaModelo(lugar) };
     },
   });
@@ -279,6 +292,7 @@ export function criarFerramentas(sessao: Sessao, dependencias: DependenciasDasFe
     inputSchema: z.object({ nome: z.string().min(3).max(120).describe('Nome do lugar.') }),
     callback: ({ nome }) => {
       if (!sessao.contar()) return LIMITE_ATINGIDO;
+      sessao.buscas += 1;
       const achados = sessao.cidades.map((cidade) => localizarPorNome(cidade, nome));
       const opcoes = achados.flatMap((a) =>
         a.status === 'um' ? [a.lugar] : a.status === 'varios' ? a.opcoes : [],
@@ -471,8 +485,10 @@ export function criarFerramentas(sessao: Sessao, dependencias: DependenciasDasFe
   const perguntar = tool({
     name: 'perguntar',
     description:
-      'Grátis. Faz uma pergunta à pessoa com opções clicáveis (ela também pode escrever). Use ' +
-      'só quando a falta de uma informação impede uma resposta útil. Depois, termine a resposta.',
+      'Grátis. Faz uma pergunta à pessoa com opções clicáveis (ela também pode escrever). Uma ' +
+      'por pedido. Antes de recomendar, só para a localização, para escolher entre lugares com ' +
+      'o mesmo nome ou para chuva num pedido ao ar livre. Depois de recomendar, chamada junto ' +
+      'com mostrar_lugares, para afinar a busca.',
     inputSchema: z.object({
       pergunta: z.string().min(3).max(200),
       opcoes: z.array(z.string().min(1).max(60)).min(2).max(6),
@@ -489,7 +505,9 @@ export function criarFerramentas(sessao: Sessao, dependencias: DependenciasDasFe
       sessao.pergunta = { texto: pergunta, opcoes };
       return {
         estado: 'ok',
-        instrucao: 'A pergunta vai para a tela com as opções. Termine agora com uma frase curta.',
+        instrucao:
+          'A pergunta vai para a tela com as opções, depois dos lugares. Se você mostrou lugares, ' +
+          'escreva agora a recomendação, sem repetir a pergunta. Se não, termine com uma frase curta.',
       };
     },
   });

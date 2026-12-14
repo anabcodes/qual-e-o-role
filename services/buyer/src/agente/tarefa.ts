@@ -208,7 +208,19 @@ export async function executarTarefa(
   let texto: string;
   let foraDoEscopo = false;
   try {
-    const resultado = await agente.invoke(prompt, { limits: { turns: LIMITES.turnos } });
+    let resultado = await agente.invoke(prompt, { limits: { turns: LIMITES.turnos } });
+    const primeiroTexto = textoFinal(resultado.lastMessage);
+    // O código confere a resposta e, se faltou buscar ou a pergunta ficou só no texto, pede ao
+    // modelo que corrija, uma vez só (RF-04, RF-05, 2.7).
+    const correcao =
+      resultado.stopReason === 'endTurn' ? correcaoNecessaria(sessao, primeiroTexto) : undefined;
+    if (correcao !== undefined) {
+      const usados = resultado.metrics?.cycleCount ?? 0;
+      resultado = await agente.invoke(correcao, {
+        limits: { turns: Math.max(1, LIMITES.turnos - usados) },
+      });
+    }
+    // As métricas do agente somam todas as chamadas da tarefa, com ou sem a correção.
     const metricas = resultado.metrics;
     if (metricas) {
       const uso = metricas.accumulatedUsage;
@@ -221,7 +233,8 @@ export async function executarTarefa(
         gravadosNoCache: uso.cacheWriteInputTokens ?? 0,
       });
     }
-    texto = textoFinal(resultado.lastMessage);
+    // Se a correção não trouxe texto, fica o da primeira resposta.
+    texto = textoFinal(resultado.lastMessage) || primeiroTexto;
     if (resultado.stopReason === 'guardrailIntervened') {
       texto = MENSAGEM_FORA_DO_ESCOPO;
     } else if (resultado.stopReason.startsWith('limit')) {
@@ -250,6 +263,44 @@ export async function executarTarefa(
     await dependencias.extrato(pedido.tarefaId),
     agora,
   );
+}
+
+/**
+ * Confere a resposta do modelo e devolve o aviso de correção, ou undefined se ela está certa.
+ * Pega dois erros que o prompt sozinho não evita: sugerir lugares sem buscá-los (inventados ou
+ * lembrados do histórico, sem cartão) e escrever a pergunta no texto, sem as opções clicáveis.
+ */
+export function correcaoNecessaria(sessao: Sessao, texto: string): string | undefined {
+  if (texto === MENSAGEM_FORA_DO_ESCOPO) return undefined;
+  const problemas: string[] = [];
+  const semBusca =
+    sessao.buscas === 0 &&
+    sessao.mostrados.length === 0 &&
+    !sessao.pergunta &&
+    sessao.cidadeAtual() !== undefined;
+  if (semBusca) {
+    problemas.push(
+      'Você respondeu sem buscar lugares. Se a mensagem pede um rolê ou muda o pedido, busque ' +
+        'com buscar_lugares (ou me_surpreenda) e mostre com mostrar_lugares. Cite só lugares que ' +
+        'vieram da busca desta resposta.',
+    );
+  }
+  if (!sessao.pergunta && /\?\s*$/.test(texto)) {
+    problemas.push(
+      'Sua resposta termina com uma pergunta escrita só no texto. Toda pergunta passa por ' +
+        'perguntar, com opções curtas, para virar botões.',
+    );
+  }
+  if (problemas.length === 0) return undefined;
+  return (
+    `[Aviso do app, não da pessoa] ${problemas.join(' ')} Se a mensagem da pessoa não pede ` +
+    'lugares, responda como antes. Escreva a resposta para a pessoa sem citar este aviso.'
+  );
+}
+
+/** O que foi suposto nas buscas que trouxeram os lugares mostrados, sem repetir (RF-03). */
+function padroesDos(sessao: Sessao, lugares: readonly LugarDaResposta[]): string[] {
+  return [...new Set(lugares.flatMap((l) => sessao.padroesDoLugar.get(l.id) ?? []))];
 }
 
 /** Monta a resposta só com o que o código registrou (RF-27). */
@@ -318,7 +369,7 @@ export function montarResposta(
     lugares,
     ...(climaDaRegiao !== undefined && { climaDaRegiao }),
     ...(sessao.partida && { partida: sessao.partida }),
-    padroes: foraDoEscopo || lugares.length === 0 ? [] : [...sessao.padroes],
+    padroes: foraDoEscopo ? [] : padroesDos(sessao, lugares),
     avisos: [...sessao.avisos],
     compras,
     bloqueios,

@@ -79,10 +79,9 @@ describe('localização e perguntas (RF-04, RF-05, RF-10)', () => {
     expect(String(modelo.chamadas[0]?.sistema)).toContain('fora das cidades cobertas');
   });
 
-  it('no máximo 2 perguntas por pedido', async () => {
+  it('no máximo 1 pergunta por pedido: o agente recomenda em vez de perguntar de novo', async () => {
     const pergunta = { pergunta: 'Que tipo de rolê?', opcoes: ['Comer', 'Noite'] };
     const { dependencias, modelo } = await montar([
-      usar('perguntar', pergunta),
       usar('perguntar', pergunta),
       usar('perguntar', pergunta),
       responder('Me diz o tipo de rolê.'),
@@ -93,8 +92,37 @@ describe('localização e perguntas (RF-04, RF-05, RF-10)', () => {
     );
 
     expect(modelo.resultadosDa(1)[0]).toMatchObject({ estado: 'ok' });
-    expect(modelo.resultadosDa(2)[0]).toMatchObject({ estado: 'ok' });
-    expect(modelo.resultadosDa(3)[0]).toMatchObject({ estado: 'bloqueado' });
+    expect(modelo.resultadosDa(2)[0]).toMatchObject({
+      estado: 'bloqueado',
+      motivo: expect.stringMatching(/Recomende com o que já sabe/) as unknown,
+    });
+  });
+
+  it('depois de recomendar, uma pergunta para afinar vem junto com os lugares', async () => {
+    const pergunta = {
+      pergunta: 'Quer algo mais calmo ou mais animado?',
+      opcoes: ['Mais calmo', 'Mais animado'],
+    };
+    const { dependencias, modelo } = await montar([
+      usar('buscar_lugares'),
+      (resultados) => [
+        ...usar('mostrar_lugares', { ids: idsDa(resultados[0]).slice(0, 3) }),
+        ...usar('perguntar', pergunta),
+      ],
+      responder('Separei uns lugares tranquilos para passear.'),
+    ]);
+    const resposta = await executarTarefa(
+      { tarefaId: TAREFA, mensagem: 'Quero passear num lugar tranquilo', posicao: PERTO_DO_PARQUE },
+      dependencias,
+    );
+
+    expect(resposta.lugares.length).toBeGreaterThan(0);
+    expect(resposta.texto).toBe('Separei uns lugares tranquilos para passear.');
+    expect(resposta.pergunta).toEqual({ texto: pergunta.pergunta, opcoes: pergunta.opcoes });
+    expect(modelo.resultadosDa(2)[1]).toMatchObject({
+      estado: 'ok',
+      instrucao: expect.stringMatching(/escreva agora a recomendação/) as unknown,
+    });
   });
 
   it('Me surpreenda sorteia um lugar de tipo raro no raio', async () => {
@@ -112,7 +140,28 @@ describe('localização e perguntas (RF-04, RF-05, RF-10)', () => {
     expect(resposta.lugares).toHaveLength(1);
     expect(resposta.padroes).toEqual([expect.stringMatching(/^agora/) as unknown]);
   });
+
+  it('"Considerei" mostra só o que foi suposto na busca dos lugares que aparecem', async () => {
+    const { dependencias } = await montar([
+      usar('buscar_lugares', { tipos: ['cinema'] }),
+      usar('buscar_lugares', { modo: 'carro' }),
+      (resultados) => usar('mostrar_lugares', { ids: idsDa(resultados[0]).slice(0, 2) }),
+      responder('Indo de carro, dá para ir mais longe.'),
+    ]);
+    const resposta = await executarTarefa(
+      { tarefaId: TAREFA, mensagem: 'Quero um lugar legal', posicao: PERTO_DO_PARQUE },
+      dependencias,
+    );
+
+    expect(resposta.lugares.length).toBeGreaterThan(0);
+    // A primeira busca supôs "a pé", mas os lugares mostrados vieram da busca de carro.
+    expect(resposta.padroes).toEqual([expect.stringMatching(/^agora/) as unknown]);
+  });
 });
+
+function idsDa(resultado: unknown): string[] {
+  return (resultado as { lugares: { id: string }[] }).lugares.map((l) => l.id);
+}
 
 describe('histórico e falhas', () => {
   it('o histórico vira mensagens alternadas, começando pela pessoa', async () => {

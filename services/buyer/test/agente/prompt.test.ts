@@ -40,6 +40,47 @@ describe('regras de compra do prompt (M1)', () => {
   });
 });
 
+describe('recomendar antes de perguntar', () => {
+  /** O trecho "Como trabalhar" do prompt, até a seção seguinte. */
+  const comoTrabalhar = prompt.slice(
+    prompt.indexOf('# Como trabalhar'),
+    prompt.indexOf('# Quando comprar'),
+  );
+
+  it('recomenda já na primeira resposta, com os padrões, mesmo com pouca informação', () => {
+    expect(comoTrabalhar).toMatch(/Recomende já na primeira resposta, mesmo com pouca informação/);
+    expect(comoTrabalhar).toMatch(/segue o padrão \(agora, a pé/);
+  });
+
+  it('não pergunta companhia, tamanho do grupo, horário nem modo', () => {
+    expect(comoTrabalhar).toMatch(/Não pergunte antes de recomendar/);
+    expect(comoTrabalhar).toMatch(
+      /Nunca pergunte com quem a pessoa vai, quantas pessoas são, o horário ou como ela vai/,
+    );
+    expect(prompt).not.toMatch(/com alguém ou com a galera/);
+  });
+
+  it('só a chuva num pedido ao ar livre pergunta antes, uma vez, e a resposta já recomenda', () => {
+    expect(comoTrabalhar).toMatch(/Chuva num pedido ao ar livre: pergunte uma vez só/);
+    expect(comoTrabalhar).toMatch(/recomende direto, sem outra pergunta/);
+    expect(quandoComprar).toMatch(/siga a regra da chuva em "Como trabalhar"/);
+  });
+
+  it('toda sugestão vem da busca desta resposta, e toda pergunta vira botões', () => {
+    expect(comoTrabalhar).toMatch(/Toda resposta que sugere lugares chama buscar_lugares/);
+    expect(comoTrabalhar).toMatch(/também quando a pessoa muda o pedido/);
+    expect(comoTrabalhar).toMatch(/Toda pergunta à pessoa passa por perguntar/);
+    expect(comoTrabalhar).toMatch(
+      /"Esperar a chuva passar", "Um lugar coberto" e "Ir mesmo assim"/,
+    );
+  });
+
+  it('pode terminar com uma pergunta para afinar, depois da recomendação', () => {
+    expect(comoTrabalhar).toMatch(/a recomendação vem sempre antes/);
+    expect(comoTrabalhar).toMatch(/No máximo 1 pergunta por pedido/);
+  });
+});
+
 describe('lugares e texto da resposta (M1.1)', () => {
   it('todo lugar citado vai para a tela, como cartão e pino no mapa', () => {
     expect(prompt).toMatch(
