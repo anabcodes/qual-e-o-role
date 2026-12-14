@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "gerar-cidade": "tsx scripts/gerar-cidade.ts",
+    "local": "tsx scripts/local.ts",
     "teto": "tsx scripts/teto.ts",
     "endereco": "tsx scripts/endereco.ts"
   },

@@ -18,5 +18,12 @@
     "types": ["node"]
   },
   "include": ["apps", "services", "packages", "infra", "*.ts"],
-  "exclude": ["**/node_modules", "**/dist", "**/coverage", "**/cdk.out"]
+  "exclude": [
+    "**/node_modules",
+    "**/dist",
+    "**/coverage",
+    "**/cdk.out",
+    // O site tem tsconfig próprio (DOM e JSX): npm run typecheck roda os dois.
+    "apps/web"
+  ]
 }

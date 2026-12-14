@@ -85,7 +85,7 @@ mais caro e mais rico, mas só existe para lugares conhecidos. O Clima e céu é
 
 | Id    | Requisito                                                                                                                                                                  |
 | ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| RF-29 | Cada pedido da pessoa no chat (uma mensagem ou um clique numa opção) é uma tarefa, com o próprio teto; o gasto de um pedido não passa para o próximo. O teto deve ser definido antes da execução, em "Opções avançadas" ou por CLI. Padrão: 0,05 USDC de teste. Zero desliga as compras. Pela tela, o teto vai de 0 a 1 USDC de teste. |
+| RF-29 | Cada pedido da pessoa no chat (uma mensagem ou um clique numa opção) é uma tarefa, com o próprio teto; o gasto de um pedido não passa para o próximo. O teto deve ser definido antes da execução, em "Opções avançadas" ou por CLI. Padrão: 0,05 USDC de teste. Zero desliga as compras. Pela tela, o teto vai de 0 a 0,05 USDC de teste, como no design; pela CLI, até 1. |
 | RF-30 | Só o backend controla o teto. Mensagens do chat e argumentos do modelo não podem alterá-lo.                                                                                  |
 | RF-31 | Antes de assinar, o sistema deve validar a rede, o ativo, o destinatário (seller permitido) e o valor contra o saldo disponível: teto menos gastos confirmados e reservas pendentes. |
 | RF-32 | Quando uma regra barra a compra, a ferramenta devolve "bloqueado" com o motivo, nada é assinado, e o agente replaneja com o que tem.                                           |

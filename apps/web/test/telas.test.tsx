@@ -1,0 +1,367 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { SemConexao } from '../src/api.js';
+import { App } from '../src/App.js';
+import { ErroDeLogin } from '../src/autenticacao.js';
+import { Login, regrasDaSenha } from '../src/componentes/Login.js';
+import { primeiraFrase } from '../src/componentes/CartaoDeLugar.js';
+import { linkSeguro } from '../src/componentes/Creditos.js';
+import { Principal } from '../src/componentes/Principal.js';
+import {
+  apiFalsa,
+  autenticacaoFalsa,
+  geoQueResponde,
+  PERGUNTA,
+  respostaVazia,
+  RESULTADO,
+  SAO_PAULO,
+  VOCE,
+} from './ajuda.js';
+import { mapas } from './maplibre-falso.js';
+
+vi.mock('maplibre-gl', async () => (await import('./maplibre-falso.js')).maplibreFalso);
+
+beforeAll(() => {
+  Element.prototype.scrollIntoView = vi.fn();
+});
+afterEach(() => {
+  cleanup();
+  mapas.length = 0;
+  vi.unstubAllGlobals();
+});
+
+function telaLarga(larga: boolean) {
+  vi.stubGlobal('matchMedia', () => ({
+    matches: larga,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }));
+}
+
+function abrir(api = apiFalsa(), geo: Geolocation = geoQueResponde(VOCE)) {
+  const aoSair = vi.fn();
+  render(<Principal api={api} geolocalizacao={geo} aoSair={aoSair} intervaloMs={1} />);
+  return { api, aoSair };
+}
+
+describe('login', () => {
+  it('entra, mostra o erro e explica o convite', async () => {
+    const entrar = vi
+      .fn()
+      .mockRejectedValueOnce(new ErroDeLogin('credenciais', 'E-mail ou senha não bateram.'))
+      .mockResolvedValueOnce('pronto');
+    const aoEntrar = vi.fn();
+    render(<Login autenticacao={autenticacaoFalsa({ entrar })} aoEntrar={aoEntrar} />);
+    expect(screen.getByText('O acesso é só por convite. Não tem cadastro aberto.')).toBeDefined();
+    fireEvent.change(screen.getByLabelText('E-mail'), { target: { value: 'a@b.c' } });
+    fireEvent.change(screen.getByLabelText('Senha'), { target: { value: 'x' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Entrar' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('não bateram');
+    expect(screen.getByLabelText('E-mail').getAttribute('aria-invalid')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: 'Entrar' }));
+    await waitFor(() => {
+      expect(aoEntrar).toHaveBeenCalled();
+    });
+    expect(entrar).toHaveBeenLastCalledWith('a@b.c', 'x');
+  });
+
+  it('cria a senha no primeiro acesso, seguindo a política do user pool', async () => {
+    const definirNovaSenha = vi.fn(() => Promise.resolve());
+    const auth = autenticacaoFalsa({
+      entrar: vi.fn(() => Promise.resolve('nova_senha' as const)),
+      definirNovaSenha,
+    });
+    const aoEntrar = vi.fn();
+    render(<Login autenticacao={auth} aoEntrar={aoEntrar} />);
+    fireEvent.change(screen.getByLabelText('E-mail'), { target: { value: 'a@b.c' } });
+    fireEvent.change(screen.getByLabelText('Senha'), { target: { value: 'Convite!12345' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Entrar' }));
+    await screen.findByText('Que bom que você veio!');
+    const salvar = screen.getByRole('button', { name: 'Salvar e começar' });
+    fireEvent.change(screen.getByLabelText('Nova senha'), { target: { value: 'Convite!12345' } });
+    expect(salvar.hasAttribute('disabled')).toBe(true);
+    fireEvent.change(screen.getByLabelText('Nova senha'), { target: { value: 'MinhaSenha!2026' } });
+    fireEvent.change(screen.getByLabelText('Repita a nova senha'), {
+      target: { value: 'MinhaSenha!2026' },
+    });
+    expect(salvar.hasAttribute('disabled')).toBe(false);
+    fireEvent.click(salvar);
+    await waitFor(() => {
+      expect(aoEntrar).toHaveBeenCalled();
+    });
+    expect(definirNovaSenha).toHaveBeenCalledWith('MinhaSenha!2026');
+  });
+
+  it('recupera a senha pelo código e volta para entrar', async () => {
+    const redefinirSenha = vi.fn(() => Promise.resolve());
+    const auth = autenticacaoFalsa({ redefinirSenha });
+    render(<Login autenticacao={auth} aoEntrar={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Esqueci a senha' }));
+    screen.getByText('Esqueceu? Acontece.');
+    fireEvent.change(screen.getByLabelText('E-mail'), { target: { value: 'a@b.c' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar código' }));
+    expect((await screen.findByRole('status')).textContent).toContain('Olha o spam');
+    fireEvent.change(screen.getByLabelText('Código do e-mail'), { target: { value: '123456' } });
+    fireEvent.change(screen.getByLabelText('Nova senha'), { target: { value: 'MinhaSenha!2026' } });
+    fireEvent.change(screen.getByLabelText('Repita a nova senha'), {
+      target: { value: 'MinhaSenha!2026' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Trocar a senha' }));
+    await screen.findByText('Senha trocada. Agora é só entrar.');
+    expect(redefinirSenha).toHaveBeenCalledWith('a@b.c', '123456', 'MinhaSenha!2026');
+    fireEvent.click(screen.getByRole('button', { name: 'Esqueci a senha' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Voltar' }));
+    screen.getByRole('heading', { name: 'Entrar' });
+  });
+
+  it('confere as regras da senha', () => {
+    expect(regrasDaSenha('abc', '', '').every((r) => r.ok)).toBe(false);
+    expect(regrasDaSenha('MinhaSenha!2026', 'outra', 'MinhaSenha!2026').every((r) => r.ok)).toBe(
+      true,
+    );
+  });
+
+  it('o App mostra o login sem sessão e o chat depois de entrar', async () => {
+    render(
+      <App
+        config={{ api: 'http://api', seller: 's', auth: { modo: 'local' } }}
+        autenticacao={autenticacaoFalsa()}
+        geolocalizacao={geoQueResponde(VOCE)}
+        intervaloMs={1}
+      />,
+    );
+    screen.getByText('Carregando…');
+    fireEvent.change(await screen.findByLabelText('E-mail'), { target: { value: 'a@b.c' } });
+    fireEvent.change(screen.getByLabelText('Senha'), { target: { value: 'x' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Entrar' }));
+    await screen.findByRole('heading', { name: 'O que você quer fazer?' });
+  });
+});
+
+describe('chat', () => {
+  it('pergunta, recebe a resposta e desenha lugares, compras e créditos', async () => {
+    const { api } = abrir(apiFalsa([PERGUNTA, RESULTADO]));
+    expect(screen.getAllByText('sua localização atual').length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Ar livre' }));
+    expect(api.iniciarTarefa).toHaveBeenCalledWith({
+      mensagem: 'Quero um rolê ao ar livre',
+      posicao: VOCE,
+    });
+    screen.getByText('Montando seu rolê');
+    await screen.findByText('Pergunta 1 de 2');
+    expect(screen.queryByText('Nada foi comprado nesse pedido.')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Com amigos' }));
+    await screen.findByText('Separei 3 lugares perto de você.');
+    expect(api.iniciarTarefa).toHaveBeenLastCalledWith({
+      mensagem: 'Com amigos',
+      posicao: VOCE,
+      historico: [
+        { papel: 'pessoa', texto: 'Quero um rolê ao ar livre' },
+        { papel: 'agente', texto: 'Com quem você vai?\nOpções: Sozinha | Com amigos' },
+      ],
+    });
+    expect(screen.getByRole('button', { name: 'Com amigos' }).getAttribute('aria-pressed')).toBe(
+      'true',
+    );
+
+    const parque = screen.getByRole('article', { name: '1. Parque das Nações Indígenas' });
+    within(parque).getByText('Parque · 650 m em linha reta');
+    within(parque).getByText('comprado · 0,03');
+    within(parque).getByText('Shows na concha acústica.');
+    within(parque).getByText('Ler o artigo na Wikipedia');
+    within(parque).getByText('Pôr do sol');
+    within(parque).getByText('1,2 mm');
+    within(parque).getByText('Fonte do lugar: Overture Maps (meta)');
+    const morada = screen.getByRole('article', { name: '2. Morada dos Baís' });
+    within(morada).getByText('Coberto');
+    within(morada).getByText('Existe desde');
+    within(morada).getByText('Site oficial');
+    within(morada).getByText('comprada · 0,01');
+    within(screen.getByRole('article', { name: '3. Praça Ary Coelho' })).getByText(
+      'Sem item no Wikidata.',
+    );
+
+    screen.getByText('O clima não respondeu agora.');
+    screen.getByText('Considerei: a pé · agora. Se for diferente, é só dizer.');
+    screen.getByText('Ver o pagamento no BaseScan');
+    screen.getByText('Aguardando a confirmação do pagamento.');
+    screen.getByText('Não foi cobrada: o valor voltou para o teto.');
+    screen.getByText(/de Praça Ary Coelho não comprada: o teto já foi usado/);
+    screen.getByText('Lugares: Overture Maps Foundation');
+
+    // No celular, o mapa entra na resposta; o pino seleciona o cartão.
+    await waitFor(() => {
+      expect(mapas.length).toBeGreaterThan(0);
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Morada dos Baís' }));
+    expect(within(morada).getByRole('button', { pressed: true })).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Aproximar' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Afastar' }));
+    expect(mapas[0]?.zoomIn).toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Mapa' }));
+    expect(screen.queryByRole('article')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Lista' }));
+    screen.getByRole('article', { name: '1. Parque das Nações Indígenas' });
+  });
+
+  it('no computador, o mapa fica ao lado', async () => {
+    telaLarga(true);
+    abrir(apiFalsa([RESULTADO]));
+    fireEvent.change(screen.getByLabelText('Sua mensagem'), { target: { value: 'parque' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar' }));
+    await screen.findByText('Separei 3 lugares perto de você.');
+    expect(await screen.findByRole('region', { name: 'Mapa dos lugares' })).toBeDefined();
+    expect(screen.queryByRole('group', { name: 'Ver como' })).toBeNull();
+  });
+
+  it('recusa fora do escopo com atalhos e sem compra', async () => {
+    abrir(
+      apiFalsa([
+        respostaVazia({ texto: 'Aqui eu só ajudo a decidir o rolê.', foraDoEscopo: true }),
+      ]),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Me surpreenda' }));
+    await screen.findByText('Aqui eu só ajudo a decidir o rolê.');
+    screen.getByRole('button', { name: 'Um café pra trabalhar' });
+    screen.getByText('Nada foi comprado nesse pedido.');
+  });
+
+  it('guarda a mensagem quando cai a conexão e manda de novo', async () => {
+    const api = apiFalsa([RESULTADO]);
+    api.iniciarTarefa.mockRejectedValueOnce(new SemConexao());
+    abrir(api);
+    fireEvent.click(screen.getByRole('button', { name: 'Rolê de graça' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Tentar de novo' }));
+    await screen.findByText('Separei 3 lugares perto de você.');
+    expect(api.iniciarTarefa).toHaveBeenLastCalledWith({
+      mensagem: 'Rolê de graça',
+      posicao: VOCE,
+    });
+    expect(screen.getAllByText('Rolê de graça', { selector: '.bolha' })).toHaveLength(1);
+    expect(screen.queryByText('Caiu a conexão')).toBeNull();
+  });
+
+  it('mostra a falha da tarefa', async () => {
+    abrir(apiFalsa([{ motivo: 'O pedido não terminou a tempo.' }]));
+    fireEvent.click(screen.getByRole('button', { name: 'Noite' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('O pedido não terminou a tempo.');
+  });
+});
+
+describe('opções avançadas', () => {
+  it('mostra o teto, desliga as compras e salva', async () => {
+    const { api, aoSair } = abrir();
+    fireEvent.click(screen.getByRole('button', { name: 'Opções avançadas' }));
+    const dialogo = screen.getByRole('dialog', { name: 'Opções avançadas' });
+    await within(dialogo).findByText(
+      'Dá pra um Guia + o Clima e céu, por exemplo. Esse é o padrão.',
+    );
+    fireEvent.click(within(dialogo).getByRole('radio', { name: '0' }));
+    within(dialogo).getByText(/Compras desligadas/);
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Salvar' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    expect(api.definirTeto).toHaveBeenCalledWith('0');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Opções avançadas' }));
+    await screen.findByText(/Compras desligadas/);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Opções avançadas' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Sair da conta' }));
+    expect(aoSair).toHaveBeenCalled();
+  });
+
+  it('explica um teto configurado fora da tela e erros', async () => {
+    const api = apiFalsa();
+    api.lerConfig.mockResolvedValueOnce({
+      teto: '0.10',
+      tetoPadrao: '0.05',
+      tetoMaximo: '1',
+      carteira: null,
+      rede: 'Base Sepolia',
+    });
+    api.definirTeto.mockRejectedValueOnce(new Error('x'));
+    abrir(api);
+    fireEvent.click(screen.getByRole('button', { name: 'Opções avançadas' }));
+    await screen.findByText(/configurado fora da tela/);
+    fireEvent.click(screen.getByRole('radio', { name: '0,02' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('Não consegui salvar');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+
+    api.lerConfig.mockRejectedValueOnce(new Error('x'));
+    fireEvent.click(screen.getByRole('button', { name: 'Opções avançadas' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('Não consegui ler o teto');
+    fireEvent.click(screen.getByRole('button', { name: 'Fechar' }));
+  });
+});
+
+describe('localização', () => {
+  it('sem localização, pergunta de onde a pessoa sai e usa a partida do agente', async () => {
+    const api = apiFalsa([
+      respostaVazia({
+        texto: 'Achei a UFMS.',
+        partida: { nome: 'UFMS', lat: VOCE.lat, lon: VOCE.lon },
+      }),
+    ]);
+    abrir(api, geoQueResponde('negada'));
+    screen.getByText('Você não liberou a localização. Sem problema!');
+    expect(screen.getAllByText('Sem localização').length).toBeGreaterThan(0);
+    screen.getByPlaceholderText('Um lugar conhecido');
+    fireEvent.click(screen.getByRole('button', { name: 'UFMS' }));
+    expect(api.iniciarTarefa).toHaveBeenCalledWith({ mensagem: 'Vou sair de perto de: UFMS' });
+    await screen.findByText('Achei a UFMS.');
+    expect(screen.getAllByText('UFMS').length).toBeGreaterThan(1);
+    expect(screen.queryByText('De onde você quer sair?')).toBeNull();
+  });
+
+  it('marca o ponto no mapa, recusando fora da cidade', async () => {
+    abrir(apiFalsa(), geoQueResponde('negada'));
+    fireEvent.click(screen.getByRole('button', { name: 'Marcar no mapa' }));
+    screen.getByRole('dialog', { name: 'De onde você sai?' });
+    const sair = screen.getByRole('button', { name: 'Sair deste ponto' });
+    expect(sair.hasAttribute('disabled')).toBe(true);
+    await waitFor(() => {
+      expect(mapas.length).toBe(1);
+    });
+    mapas[0]?.clicar(SAO_PAULO.lat, SAO_PAULO.lon);
+    await screen.findByText(/Fora de Campo Grande/);
+    mapas[0]?.clicar(VOCE.lat, VOCE.lon);
+    await screen.findByText('Ponto marcado no mapa');
+    fireEvent.click(sair);
+    expect(screen.getAllByText('ponto marcado no mapa').length).toBeGreaterThan(0);
+  });
+
+  it('fora de Campo Grande, oferece escolher um ponto', () => {
+    const geo = geoQueResponde(SAO_PAULO);
+    abrir(apiFalsa(), geo);
+    screen.getByText('Ainda não chegamos aí');
+    fireEvent.click(screen.getByRole('button', { name: 'Tentar minha localização de novo' }));
+    expect(geo.consultas).toBe(2);
+    fireEvent.click(screen.getByRole('button', { name: 'Escolher um ponto em Campo Grande' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Usar minha localização atual' }));
+    screen.getByText('Ainda não chegamos aí');
+    fireEvent.click(screen.getByRole('button', { name: 'Escolher um ponto em Campo Grande' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Voltar' }));
+  });
+});
+
+describe('ajudas', () => {
+  it('só aceita links http(s)', () => {
+    expect(linkSeguro('https://a.b')).toBe('https://a.b');
+    expect(linkSeguro('javascript:alert(1)')).toBeUndefined();
+    expect(linkSeguro('nada')).toBeUndefined();
+    expect(linkSeguro(undefined)).toBeUndefined();
+  });
+
+  it('corta a seção do artigo na primeira frase', () => {
+    expect(primeiraFrase('Uma frase. Outra.')).toBe('Uma frase.');
+    expect(primeiraFrase('a'.repeat(300))).toHaveLength(221);
+  });
+});

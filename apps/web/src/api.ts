@@ -1,0 +1,78 @@
+import type { ConfigDoBuyer, FalaDoHistorico, Posicao, Tarefa } from './tipos.js';
+
+/** A api respondeu com erro. 401 quer dizer que a sessão acabou. */
+export class ErroDaApi extends Error {
+  constructor(
+    readonly status: number,
+    mensagem: string,
+  ) {
+    super(mensagem);
+    this.name = 'ErroDaApi';
+  }
+}
+
+/** Nem chegou na api: sem internet, ou a api fora do ar. */
+export class SemConexao extends Error {
+  constructor() {
+    super('Sem conexão com a api.');
+    this.name = 'SemConexao';
+  }
+}
+
+export interface PedidoDeTarefa {
+  mensagem: string;
+  posicao?: Posicao;
+  historico?: FalaDoHistorico[];
+}
+
+export interface ApiDoBuyer {
+  iniciarTarefa(pedido: PedidoDeTarefa): Promise<string>;
+  lerTarefa(id: string): Promise<Tarefa>;
+  lerConfig(): Promise<ConfigDoBuyer>;
+  definirTeto(teto: string): Promise<void>;
+}
+
+/** O cliente da api do buyer (contrato do P9), sempre com o token de acesso. */
+export function criarApi(
+  base: string,
+  token: () => Promise<string | undefined>,
+  buscar: typeof fetch = fetch,
+): ApiDoBuyer {
+  async function chamar<T>(metodo: string, caminho: string, corpo?: unknown): Promise<T> {
+    const acesso = await token();
+    let resposta: Response;
+    try {
+      resposta = await buscar(new URL(caminho, base), {
+        method: metodo,
+        headers: {
+          ...(acesso !== undefined && { authorization: `Bearer ${acesso}` }),
+          ...(corpo !== undefined && { 'content-type': 'application/json' }),
+        },
+        ...(corpo !== undefined && { body: JSON.stringify(corpo) }),
+      });
+    } catch {
+      throw new SemConexao();
+    }
+    const dados = (await resposta.json().catch(() => ({}))) as unknown;
+    if (!resposta.ok) {
+      const mensagem =
+        typeof dados === 'object' && dados !== null && 'erro' in dados
+          ? String(dados.erro)
+          : 'Algo deu errado. Tente de novo.';
+      throw new ErroDaApi(resposta.status, mensagem);
+    }
+    return dados as T;
+  }
+
+  return {
+    async iniciarTarefa(pedido) {
+      const { id } = await chamar<{ id: string }>('POST', '/tarefas', pedido);
+      return id;
+    },
+    lerTarefa: (id) => chamar<Tarefa>('GET', `/tarefas/${encodeURIComponent(id)}`),
+    lerConfig: () => chamar<ConfigDoBuyer>('GET', '/config'),
+    async definirTeto(teto) {
+      await chamar('PUT', '/config/teto', { teto });
+    },
+  };
+}
