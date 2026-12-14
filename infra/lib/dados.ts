@@ -15,6 +15,11 @@ export class Dados extends Construct {
   readonly cache: dynamodb.Table;
   /** Meus lugares (M6): os lugares salvos de cada pessoa, sem prazo. Só a api do buyer acessa. */
   readonly meusLugares: dynamodb.Table;
+  /**
+   * Minhas conversas (M8): as conversas de cada pessoa, sem prazo, até ela apagar. A api lê e
+   * grava; o agente só acrescenta a resposta.
+   */
+  readonly conversas: dynamodb.Table;
   /** Arquivos de cidade gerados a partir do Overture Maps (RF-17). */
   readonly cidades: s3.Bucket;
 
@@ -27,6 +32,8 @@ export class Dados extends Construct {
     this.cache = this.tabela('Cache', { ttl: 'expiraEm', reter: false });
     // O que a pessoa salvou não pode sumir num `cdk destroy` por engano.
     this.meusLugares = this.tabela('MeusLugares', { reter: true });
+    // As conversas também: só a pessoa apaga as dela.
+    this.conversas = this.tabela('Conversas', { reter: true });
 
     this.cidades = new s3.Bucket(this, 'Cidades', {
       blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,

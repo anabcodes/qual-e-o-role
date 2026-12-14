@@ -55,8 +55,25 @@ export interface ConfigDoBuyer {
   rede: string;
 }
 
-/** Uma fala anterior, mandada junto com o pedido (até 20). */
-export interface FalaDoHistorico {
-  papel: 'pessoa' | 'agente';
-  texto: string;
+/** Uma conversa na lista (M8): o título é a primeira mensagem. */
+export interface ResumoDaConversa {
+  id: string;
+  titulo: string;
+  criadaEm: string;
+  atualizadaEm: string;
+}
+
+/**
+ * Uma fala gravada, como `GET /conversas/{id}` devolve (M8). Um pedido sem resposta gravada
+ * vem com o estado da tarefa.
+ */
+export type FalaGravada =
+  | { papel: 'pessoa'; tarefaId: string; texto: string; mensagem: string; em: string }
+  | { papel: 'agente'; tarefaId: string; resposta: Resposta; em: string }
+  | { papel: 'agente'; tarefaId: string; estado: 'em_andamento' }
+  | { papel: 'agente'; tarefaId: string; estado: 'falhou'; motivo: string };
+
+export interface ConversaGravada {
+  conversa: ResumoDaConversa;
+  falas: FalaGravada[];
 }

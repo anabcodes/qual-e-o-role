@@ -10,16 +10,19 @@ import {
   agente,
   catalogoDoSeller,
   cidadesDoBucket,
+  concluirTarefa,
   dependenciasDaAws,
   lerEvento,
   pagarPelaLambda,
 } from '../../src/agente/lambda.js';
 import type { Resposta } from '../../src/agente/tarefa.js';
-import { TarefasDynamo } from '../../src/agente/tarefas.js';
+import { TarefasDynamo, TarefasEmMemoria } from '../../src/agente/tarefas.js';
+import { ConversasDynamo, ConversasEmMemoria } from '../../src/conversas/conversas.js';
 
 const AMBIENTE = {
   TABELA_TAREFAS: 'tarefas',
   TABELA_ORCAMENTO: 'orcamento',
+  TABELA_CONVERSAS: 'conversas',
   BUCKET_CIDADES: 'cidades',
   FUNCAO_PAGAMENTO: 'pagamento',
   MODELO_ID: 'us.anthropic.claude-haiku-4-5-20251001-v1:0',
@@ -58,11 +61,82 @@ describe('configuração do agente', () => {
   });
 
   it('monta as dependências da AWS sem chamar a AWS', () => {
-    const { agente: dependencias, tarefas } = dependenciasDaAws(lerConfigAgente(AMBIENTE));
+    const {
+      agente: dependencias,
+      tarefas,
+      conversas,
+    } = dependenciasDaAws(lerConfigAgente(AMBIENTE));
     expect(dependencias.modelo.getConfig()).toMatchObject({ modelId: AMBIENTE.MODELO_ID });
     expect(dependencias.sellerUrl).toBe(AMBIENTE.SELLER_URL);
     expect(dependencias.agora()).toBeInstanceOf(Date);
     expect(tarefas).toBeInstanceOf(TarefasDynamo);
+    expect(conversas).toBeInstanceOf(ConversasDynamo);
+  });
+});
+
+describe('a resposta vai para a conversa (M8)', () => {
+  const EM = new Date('2026-12-14T20:01:00Z');
+  const CONVERSA = {
+    id: 'conversa-1',
+    titulo: 'Pôr do sol',
+    criadaEm: '2026-12-14T20:00:00.000Z',
+    atualizadaEm: '2026-12-14T20:00:00.000Z',
+  };
+  const COM_CLIMA: Resposta = {
+    ...RESPOSTA,
+    climaDaRegiao: {
+      encontrado: true,
+      dados: { posicao: { lat: -20.46, lon: -54.56 }, horas: [] },
+    },
+    compradas: [],
+  };
+
+  async function montar(conversaId?: string) {
+    const tarefas = new TarefasEmMemoria();
+    const conversas = new ConversasEmMemoria();
+    await conversas.criar('sub-ana', CONVERSA);
+    await tarefas.criar({
+      id: 'tarefa-123',
+      dono: 'sub-ana',
+      criadaEm: '2026-12-14T20:00:00.000Z',
+      ...(conversaId !== undefined && { conversaId }),
+    });
+    return { tarefas, conversas };
+  }
+
+  it('grava a fala do agente na conversa da tarefa, sem compradas e sem a posição', async () => {
+    const repositorios = await montar('conversa-1');
+    await concluirTarefa('tarefa-123', COM_CLIMA, EM, repositorios);
+
+    const lida = await repositorios.conversas.ler('sub-ana', 'conversa-1');
+    expect(lida?.conversa.atualizadaEm).toBe(EM.toISOString());
+    expect(lida?.falas).toEqual([
+      {
+        papel: 'agente',
+        tarefaId: 'tarefa-123',
+        em: EM.toISOString(),
+        resposta: { ...RESPOSTA, climaDaRegiao: { encontrado: true, dados: { horas: [] } } },
+      },
+    ]);
+    expect((await repositorios.tarefas.ler('tarefa-123'))?.resposta).toEqual(COM_CLIMA);
+  });
+
+  it('uma tarefa sem conversa só é concluída', async () => {
+    const repositorios = await montar();
+    await concluirTarefa('tarefa-123', RESPOSTA, EM, repositorios);
+    expect((await repositorios.conversas.ler('sub-ana', 'conversa-1'))?.falas).toEqual([]);
+    expect((await repositorios.tarefas.ler('tarefa-123'))?.estado).toBe('concluida');
+  });
+
+  it('se a conversa falha, a tarefa continua concluída', async () => {
+    const repositorios = await montar('conversa-1');
+    vi.spyOn(repositorios.conversas, 'acrescentar').mockRejectedValue(new Error('throttled'));
+    const erro = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    await expect(concluirTarefa('tarefa-123', RESPOSTA, EM, repositorios)).resolves.toBeUndefined();
+    expect((await repositorios.tarefas.ler('tarefa-123'))?.estado).toBe('concluida');
+    expect(erro).toHaveBeenCalledWith(expect.stringContaining('conversa_nao_gravada'));
+    erro.mockRestore();
   });
 });
 
@@ -205,19 +279,43 @@ describe('integrações da Lambda do agente', () => {
   it('grava a resposta só numa tarefa que a api criou, sem a posição', async () => {
     dynamo
       .on(UpdateCommand)
+      .resolvesOnce({
+        Attributes: {
+          pk: 'tarefa#tarefa-123',
+          sk: 'tarefa',
+          id: 'tarefa-123',
+          dono: 'sub-ana',
+          conversaId: 'conversa-1',
+          estado: 'concluida',
+          criadaEm: '2026-12-13T21:59:00.000Z',
+          concluidaEm: '2026-12-13T22:00:00.000Z',
+          resposta: RESPOSTA,
+          expiraEm: 1,
+        },
+      })
       .resolvesOnce({})
       .rejectsOnce(new ConditionalCheckFailedException({ message: 'x', $metadata: {} }))
       .rejectsOnce(new Error('throttled'));
     const tarefas = new TarefasDynamo('tarefas', new DynamoDBClient({}));
     const em = new Date('2026-12-13T22:00:00Z');
 
-    await tarefas.concluir('tarefa-123', RESPOSTA, em);
+    await expect(tarefas.concluir('tarefa-123', RESPOSTA, em)).resolves.toEqual({
+      id: 'tarefa-123',
+      dono: 'sub-ana',
+      conversaId: 'conversa-1',
+      estado: 'concluida',
+      criadaEm: '2026-12-13T21:59:00.000Z',
+      concluidaEm: '2026-12-13T22:00:00.000Z',
+      resposta: RESPOSTA,
+    });
     expect(dynamo.commandCalls(UpdateCommand)[0]?.args[0].input).toMatchObject({
       TableName: 'tarefas',
       Key: { pk: 'tarefa#tarefa-123', sk: 'tarefa' },
       ConditionExpression: 'attribute_exists(pk)',
       ExpressionAttributeValues: { ':estado': 'concluida', ':resposta': RESPOSTA },
+      ReturnValues: 'ALL_NEW',
     });
+    await expect(tarefas.concluir('tarefa-123', RESPOSTA, em)).rejects.toThrow('não voltou');
     await expect(tarefas.concluir('tarefa-404', RESPOSTA, em)).rejects.toThrow('não existe');
     await expect(tarefas.concluir('tarefa-123', RESPOSTA, em)).rejects.toThrow('throttled');
   });

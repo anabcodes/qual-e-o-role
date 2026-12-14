@@ -4,8 +4,19 @@ import { z } from 'zod';
 import { type Orcamento, TETO_PADRAO } from '../carteira/orcamento.js';
 import { compradasQueValem } from '../agente/memoria.js';
 import { ESQUEMA_DO_PEDIDO, ID_DA_TAREFA } from '../agente/pedido.js';
-import type { PedidoDaTarefa, Resposta } from '../agente/tarefa.js';
-import { type RepositorioDeTarefas, VALIDADE_DA_TAREFA_DIAS } from '../agente/tarefas.js';
+import type { PedidoDaTarefa } from '../agente/tarefa.js';
+import {
+  type RepositorioDeTarefas,
+  type Tarefa,
+  VALIDADE_DA_TAREFA_DIAS,
+} from '../agente/tarefas.js';
+import {
+  type FalaGravada,
+  type RepositorioDeConversas,
+  respostaParaGuardar,
+  tituloDe,
+} from '../conversas/conversas.js';
+import { historicoDe, tarefasAnteriores } from '../conversas/historico.js';
 import { localizarPorNome, lugarMaisPerto, lugarPorId } from '../lugares/busca.js';
 import { type Cidade, cidadeQueCobre } from '../lugares/cidade.js';
 import { LIMITE_DE_LUGARES, type RepositorioDeLugaresSalvos } from '../lugares/salvos.js';
@@ -40,6 +51,8 @@ export interface DependenciasDaApi {
   cidades: () => Promise<readonly Cidade[]>;
   /** Meus lugares (M6): só esta Lambda acessa a tabela. */
   salvos: RepositorioDeLugaresSalvos;
+  /** Minhas conversas (M8): a api lê e grava; o agente só acrescenta a resposta. */
+  conversas: RepositorioDeConversas;
   agora?: () => Date;
   novoId?: () => string;
 }
@@ -77,6 +90,13 @@ function json(statusCode: number, corpo: unknown): RespostaHttp {
 
 const erro = (statusCode: number, mensagem: string) => json(statusCode, { erro: mensagem });
 
+const NAO_TERMINOU = 'O pedido não terminou a tempo. Tente de novo.';
+
+/** Uma resposta que ainda não está na conversa: em andamento ou que não chegou (M8). */
+type FalaPendente =
+  | { papel: 'agente'; tarefaId: string; estado: 'em_andamento' }
+  | { papel: 'agente'; tarefaId: string; estado: 'falhou'; motivo: string };
+
 function lerCorpo(evento: EventoHttp): unknown {
   if (evento.body === undefined || evento.body === '') return undefined;
   const texto = evento.isBase64Encoded
@@ -88,13 +108,6 @@ function lerCorpo(evento: EventoHttp): unknown {
   } catch {
     return undefined;
   }
-}
-
-/** A resposta sem os dados guardados para os próximos pedidos: a tela já recebeu o que usa. */
-function semCompradas(resposta: Resposta): Omit<Resposta, 'compradas'> {
-  const publica: Partial<Resposta> = { ...resposta };
-  delete publica.compradas;
-  return publica as Omit<Resposta, 'compradas'>;
 }
 
 function usdc(unidades: number): string {
@@ -109,6 +122,46 @@ export function criarApiDoBuyer(dependencias: DependenciasDaApi) {
   const agora = dependencias.agora ?? (() => new Date());
   const novoId = dependencias.novoId ?? randomUUID;
 
+  /**
+   * Depois do prazo do agente, uma tarefa sem resposta conta como falha: a Lambda do agente tem
+   * 5 minutos e não repete tarefas (P8).
+   */
+  const atrasada = (tarefa: Tarefa) =>
+    tarefa.estado === 'em_andamento' &&
+    agora().getTime() - new Date(tarefa.criadaEm).getTime() > PRAZO_DA_TAREFA_MS;
+
+  /**
+   * As falas da conversa para a tela. Um pedido sem resposta gravada mostra o estado da tarefa:
+   * em andamento, a resposta (se o agente terminou e não conseguiu gravar na conversa) ou falha.
+   */
+  const falasParaATela = async (dono: string, falas: readonly FalaGravada[]) => {
+    const respondidas = new Set(falas.flatMap((f) => (f.papel === 'agente' ? [f.tarefaId] : [])));
+    const saida: (FalaGravada | FalaPendente)[] = [];
+    for (const fala of falas) {
+      saida.push(fala);
+      if (fala.papel !== 'pessoa' || respondidas.has(fala.tarefaId)) continue;
+      const tarefa = await dependencias.tarefas.ler(fala.tarefaId);
+      if (tarefa?.dono === dono && tarefa.resposta !== undefined) {
+        saida.push({
+          papel: 'agente',
+          tarefaId: fala.tarefaId,
+          resposta: respostaParaGuardar(tarefa.resposta),
+          em: tarefa.concluidaEm ?? tarefa.criadaEm,
+        });
+      } else if (tarefa?.dono === dono && !atrasada(tarefa)) {
+        saida.push({ papel: 'agente', tarefaId: fala.tarefaId, estado: 'em_andamento' });
+      } else {
+        saida.push({
+          papel: 'agente',
+          tarefaId: fala.tarefaId,
+          estado: 'falhou',
+          motivo: NAO_TERMINOU,
+        });
+      }
+    }
+    return saida;
+  };
+
   return async (evento: EventoHttp): Promise<RespostaHttp> => {
     const pessoa = await dependencias.autenticar(
       evento.headers?.authorization ?? evento.headers?.Authorization,
@@ -119,20 +172,39 @@ export function criarApiDoBuyer(dependencias: DependenciasDaApi) {
       case 'POST /tarefas': {
         const pedido = ESQUEMA_DO_PEDIDO.safeParse(lerCorpo(evento));
         if (!pedido.success) return erro(400, 'Pedido inválido.');
+        const { mensagem, texto, posicao, conversaId: continuar } = pedido.data;
+        // Continuar uma conversa: só da própria pessoa. A de outra conta como inexistente.
+        const anterior =
+          continuar === undefined
+            ? undefined
+            : await dependencias.conversas.ler(pessoa.id, continuar);
+        if (continuar !== undefined && !anterior) return erro(404, 'Conversa não encontrada.');
+
         const id = novoId();
         const criadaEm = agora();
+        const conversaId = anterior?.conversa.id ?? novoId();
+        if (!anterior) {
+          await dependencias.conversas.criar(pessoa.id, {
+            id: conversaId,
+            titulo: tituloDe(texto ?? mensagem),
+            criadaEm: criadaEm.toISOString(),
+            atualizadaEm: criadaEm.toISOString(),
+          });
+        }
         const validade = new Date(criadaEm.getTime() + VALIDADE_DA_TAREFA_DIAS * 86_400_000);
         await dependencias.tarefas.criar(
-          { id, dono: pessoa.id, criadaEm: criadaEm.toISOString() },
+          { id, dono: pessoa.id, conversaId, criadaEm: criadaEm.toISOString() },
           validade,
         );
         // O teto da tarefa é copiado da configuração agora (RF-29) e não muda depois.
         await dependencias.orcamento.abrir(id, criadaEm);
-        const { mensagem, posicao, historico, anteriores } = pedido.data;
-        // Os dados comprados nos pedidos anteriores da conversa (M1.1). Só valem as tarefas da
-        // própria pessoa: as de outra pessoa são ignoradas, como se não existissem.
+
+        // O histórico e os dados comprados nos pedidos anteriores saem da conversa gravada
+        // (M1.1, M8). As tarefas de outra pessoa são ignoradas, como se não existissem.
+        const falas = anterior?.falas ?? [];
+        const historico = historicoDe(falas);
         const lidas = await Promise.all(
-          [...new Set(anteriores ?? [])].map((anterior) => dependencias.tarefas.ler(anterior)),
+          tarefasAnteriores(falas).map((anteriorId) => dependencias.tarefas.ler(anteriorId)),
         );
         const compradas = compradasQueValem(
           lidas
@@ -146,13 +218,22 @@ export function criarApiDoBuyer(dependencias: DependenciasDaApi) {
             tarefaId: id,
             mensagem,
             ...(posicao && { posicao }),
-            ...(historico && { historico }),
+            ...(historico.length > 0 && { historico }),
             ...(compradas.length > 0 && { compradas }),
           });
         } catch {
+          // Uma conversa nova que nem começou não fica na lista.
+          if (!anterior) await dependencias.conversas.apagar(pessoa.id, conversaId);
           return erro(502, 'Não consegui iniciar o pedido. Tente de novo.');
         }
-        return json(202, { id, estado: 'em_andamento' });
+        await dependencias.conversas.acrescentar(pessoa.id, conversaId, {
+          papel: 'pessoa',
+          tarefaId: id,
+          texto: texto ?? mensagem,
+          mensagem,
+          em: criadaEm.toISOString(),
+        });
+        return json(202, { id, conversaId, estado: 'em_andamento' });
       }
 
       case 'GET /tarefas/{id}': {
@@ -160,15 +241,12 @@ export function criarApiDoBuyer(dependencias: DependenciasDaApi) {
         const tarefa = ID_DA_TAREFA.test(id) ? await dependencias.tarefas.ler(id) : undefined;
         // A tarefa de outra pessoa é tratada como inexistente, para não revelar que existe.
         if (tarefa?.dono !== pessoa.id) return erro(404, 'Tarefa não encontrada.');
-        const atrasada =
-          tarefa.estado === 'em_andamento' &&
-          agora().getTime() - new Date(tarefa.criadaEm).getTime() > PRAZO_DA_TAREFA_MS;
-        if (atrasada) {
+        if (atrasada(tarefa)) {
           return json(200, {
             id,
             estado: 'falhou',
             criadaEm: tarefa.criadaEm,
-            motivo: 'O pedido não terminou a tempo. Tente de novo.',
+            motivo: NAO_TERMINOU,
           });
         }
         return json(200, {
@@ -176,7 +254,7 @@ export function criarApiDoBuyer(dependencias: DependenciasDaApi) {
           estado: tarefa.estado,
           criadaEm: tarefa.criadaEm,
           ...(tarefa.concluidaEm !== undefined && { concluidaEm: tarefa.concluidaEm }),
-          ...(tarefa.resposta !== undefined && { resposta: semCompradas(tarefa.resposta) }),
+          ...(tarefa.resposta !== undefined && { resposta: respostaParaGuardar(tarefa.resposta) }),
         });
       }
 
@@ -293,6 +371,32 @@ export function criarApiDoBuyer(dependencias: DependenciasDaApi) {
           lugarId.success && (await dependencias.salvos.remover(pessoa.id, lugarId.data));
         if (!removido) return erro(404, 'Lugar não encontrado.');
         return json(200, { removido: lugarId.data });
+      }
+
+      case 'GET /conversas': {
+        // A consulta usa só o `sub` do token: a pessoa nunca alcança as conversas de outra.
+        return json(200, { conversas: await dependencias.conversas.listar(pessoa.id) });
+      }
+
+      case 'GET /conversas/{id}': {
+        const id = evento.pathParameters?.id ?? '';
+        const lida = ID_DA_TAREFA.test(id)
+          ? await dependencias.conversas.ler(pessoa.id, id)
+          : undefined;
+        if (!lida) return erro(404, 'Conversa não encontrada.');
+        return json(200, {
+          conversa: lida.conversa,
+          falas: await falasParaATela(pessoa.id, lida.falas),
+        });
+      }
+
+      case 'DELETE /conversas/{id}': {
+        const id = evento.pathParameters?.id ?? '';
+        // Só apaga na própria conta: a conversa de outra pessoa conta como inexistente.
+        const apagada =
+          ID_DA_TAREFA.test(id) && (await dependencias.conversas.apagar(pessoa.id, id));
+        if (!apagada) return erro(404, 'Conversa não encontrada.');
+        return json(200, { apagada: id });
       }
 
       default:

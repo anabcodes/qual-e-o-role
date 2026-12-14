@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { COMPRADAS_NO_MAXIMO, ESQUEMA_DA_COMPRADA, PEDIDOS_ANTERIORES } from './memoria.js';
+import { COMPRADAS_NO_MAXIMO, ESQUEMA_DA_COMPRADA } from './memoria.js';
 
 export const ID_DA_TAREFA = /^[A-Za-z0-9-]{8,64}$/;
 
@@ -14,14 +14,16 @@ const HISTORICO = z
 
 /**
  * O pedido da pessoa, como chega no `POST /tarefas` (P9). Não tem o id da tarefa: quem cria o id
- * é a api, nunca o cliente. `anteriores` são os ids dos pedidos anteriores da conversa (M1.1): a
- * api lê só os que são da própria pessoa.
+ * é a api, nunca o cliente. `texto` é o que a pessoa vê na tela, quando difere da `mensagem` que
+ * vai ao agente. Sem `conversaId`, a api começa uma conversa nova (M8); com ele, continua uma da
+ * própria pessoa, e o histórico e as compras anteriores saem do que está gravado, nunca do
+ * navegador.
  */
 export const ESQUEMA_DO_PEDIDO = z.strictObject({
   mensagem: MENSAGEM,
+  texto: MENSAGEM.optional(),
   posicao: POSICAO.optional(),
-  historico: HISTORICO.optional(),
-  anteriores: z.array(z.string().regex(ID_DA_TAREFA)).max(PEDIDOS_ANTERIORES).optional(),
+  conversaId: z.string().regex(ID_DA_TAREFA).optional(),
 });
 
 /**

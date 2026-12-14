@@ -1,7 +1,8 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ApiDoBuyer } from '../api.js';
 import { type Envio, useConversa } from '../conversa.js';
 import { type Geocodificar, geocodificador } from '../geocodificacao.js';
+import { useListaDeConversas } from '../listaDeConversas.js';
 import { useLocalizacao, useNomeDoLocal } from '../localizacao.js';
 import { ContextoMeusLugares, useMeusLugares } from '../meusLugares.js';
 import { useTelaLarga } from '../telaLarga.js';
@@ -9,6 +10,7 @@ import type { Posicao, Resposta } from '../tipos.js';
 import { BotaoDeMeusLugares, BotaoDeOpcoes, Localizacao, Logo } from './Cabecalho.js';
 import { CampoDeMensagem } from './CampoDeMensagem.js';
 import { Conversa } from './Conversa.js';
+import { BotaoDeConversas, GavetaDeConversas, ListaDeConversas } from './Conversas.js';
 import { AvisoForaDaRegiao } from './ForaRegiao.js';
 import { Inicio } from './Inicio.js';
 import type { PinoDoMapa } from './Mapa.js';
@@ -24,6 +26,25 @@ export function mensagemDePartida(lugar: string): string {
 }
 
 const GEOCODIFICAR_PADRAO = geocodificador();
+
+/**
+ * A conversa aberta fica no endereço (`?conversa=<id>`, M8): recarregar a página volta para ela.
+ * Uma consulta, e não um caminho, para funcionar no S3 e no CloudFront sem regra de rota.
+ */
+const PARAMETRO_DA_CONVERSA = 'conversa';
+const ID_DA_CONVERSA = /^[A-Za-z0-9-]{8,64}$/;
+
+export function conversaDoEndereco(busca: string = window.location.search): string | undefined {
+  const id = new URLSearchParams(busca).get(PARAMETRO_DA_CONVERSA) ?? '';
+  return ID_DA_CONVERSA.test(id) ? id : undefined;
+}
+
+function mostrarNoEndereco(conversaId: string | undefined) {
+  const url = new URL(window.location.href);
+  if (conversaId === undefined) url.searchParams.delete(PARAMETRO_DA_CONVERSA);
+  else url.searchParams.set(PARAMETRO_DA_CONVERSA, conversaId);
+  if (url.href !== window.location.href) window.history.replaceState(window.history.state, '', url);
+}
 
 function pinosDe(resposta: Resposta | undefined): PinoDoMapa[] {
   return (resposta?.lugares ?? []).map(({ id, nome, lat, lon, endereco }) => ({
@@ -60,6 +81,8 @@ export function Principal({
   const [opcoesAbertas, setOpcoesAbertas] = useState(false);
   const [meusAbertos, setMeusAbertos] = useState(false);
   const meus = useMeusLugares(api, aoSair);
+  const lista = useListaDeConversas(api, aoSair);
+  const [gavetaAberta, setGavetaAberta] = useState(false);
   const [mudandoLocal, setMudandoLocal] = useState(false);
   const [verMapa, setVerMapa] = useState(false);
   const [escolhido, setEscolhido] = useState<string>();
@@ -76,8 +99,27 @@ export function Principal({
       [definir],
     ),
     aoExpirar: aoSair,
+    aoMudarConversa: mostrarNoEndereco,
     ...(intervaloMs !== undefined && { intervaloMs }),
   });
+
+  // Abre a conversa do endereço uma vez, ao entrar (M8).
+  const { abrir, nova } = conversa;
+  const abriuDoEndereco = useRef(false);
+  useEffect(() => {
+    if (abriuDoEndereco.current) return;
+    abriuDoEndereco.current = true;
+    const id = conversaDoEndereco();
+    if (id !== undefined) void abrir(id);
+  }, [abrir]);
+
+  // Quando um pedido termina, a lista é relida: a conversa nova entra, e a atual sobe.
+  const { recarregar } = lista;
+  const esperouAntes = useRef(false);
+  useEffect(() => {
+    if (esperouAntes.current && !conversa.esperando) recarregar();
+    esperouAntes.current = conversa.esperando;
+  }, [conversa.esperando, recarregar]);
 
   const ultimaComLugares = useMemo(
     () =>
@@ -127,6 +169,26 @@ export function Principal({
   const fecharMeus = useCallback(() => {
     setMeusAbertos(false);
   }, []);
+  const fecharGaveta = useCallback(() => {
+    setGavetaAberta(false);
+  }, []);
+  const novaConversa = useCallback(() => {
+    nova();
+    setVerMapa(false);
+  }, [nova]);
+  const abrirConversa = useCallback(
+    (id: string) => {
+      setVerMapa(false);
+      if (id !== conversa.conversaId) void abrir(id);
+    },
+    [abrir, conversa.conversaId],
+  );
+  const propsDaLista = {
+    lista,
+    atual: conversa.conversaId,
+    aoNova: novaConversa,
+    aoAbrir: abrirConversa,
+  };
 
   const marcar = (ponto: Posicao) => {
     local.definir(ponto, 'mapa');
@@ -154,7 +216,7 @@ export function Principal({
     );
   }
 
-  const temConversa = conversa.falas.length > 0 || conversa.esperando;
+  const temConversa = conversa.falas.length > 0 || conversa.esperando || conversa.abrindo;
   const mapaAoLado = larga && pinos.length > 0;
   const mapa = (className: string) => (
     <Mapa
@@ -171,7 +233,16 @@ export function Principal({
     <ContextoMeusLugares.Provider value={meus}>
       <div className={mapaAoLado ? 'app app-com-mapa' : 'app'}>
         <header className="cabecalho">
-          <Logo />
+          <div className="cabecalho-inicio">
+            {!larga && (
+              <BotaoDeConversas
+                aoAbrir={() => {
+                  setGavetaAberta(true);
+                }}
+              />
+            )}
+            <Logo />
+          </div>
           <div className="cabecalho-meio so-largo">
             <Localizacao
               estado={local.estado}
@@ -222,49 +293,66 @@ export function Principal({
           />
         </div>
 
-        {!larga && verMapa && pinos.length > 0 ? (
-          <main className="principal">{mapa('mapa-cheio-estreito')}</main>
-        ) : (
-          <main className={temConversa ? 'principal' : 'principal principal-inicio'}>
-            <div className="coluna">
-              {foraDaCobertura && <AvisoForaDaRegiao cidade={nomeDoLocal.cidade} />}
-              {/* Erro ao salvar ou remover; o erro ao abrir a lista aparece só em Meus lugares. */}
-              {meus.erro !== undefined && meus.lugares !== undefined && !meusAbertos && (
-                <p role="alert" className="aviso">
-                  {meus.erro}
-                </p>
-              )}
-              {!temConversa && !semPosicao && <Inicio aoEscolher={enviar} />}
-              {(temConversa || semPosicao) && (
-                <Conversa
-                  falas={conversa.falas}
-                  esperando={conversa.esperando}
-                  aoResponder={(texto) => {
-                    enviar(texto);
-                  }}
-                  aoReenviar={reenviar}
-                  aoAjustarTeto={abrirOpcoes}
-                  selecionado={selecionado}
-                  aoSelecionar={selecionar}
-                  {...(!larga && { mapaDaResposta: () => mapa('mapa-na-resposta') })}
-                  antes={
-                    semPosicao ? (
-                      <PedirLocal
-                        aoEscolher={(nome) => {
-                          enviar(nome);
-                        }}
-                        aoMarcarNoMapa={() => {
-                          setMudandoLocal(true);
-                        }}
-                      />
-                    ) : undefined
-                  }
-                />
-              )}
-            </div>
-            {mapaAoLado && <aside className="lado">{mapa('mapa-ao-lado')}</aside>}
-          </main>
-        )}
+        <div className="corpo">
+          {larga && (
+            <aside className="lateral">
+              <ListaDeConversas {...propsDaLista} />
+            </aside>
+          )}
+          {!larga && verMapa && pinos.length > 0 ? (
+            <main className="principal">{mapa('mapa-cheio-estreito')}</main>
+          ) : (
+            <main className={temConversa ? 'principal' : 'principal principal-inicio'}>
+              <div className="coluna">
+                {foraDaCobertura && <AvisoForaDaRegiao cidade={nomeDoLocal.cidade} />}
+                {conversa.erroAoAbrir !== undefined && (
+                  <p role="alert" className="aviso">
+                    {conversa.erroAoAbrir}
+                  </p>
+                )}
+                {conversa.abrindo && (
+                  <p className="suave" role="status">
+                    Abrindo a conversa…
+                  </p>
+                )}
+                {/* Erro ao salvar ou remover; o erro ao abrir a lista aparece só em Meus lugares. */}
+                {meus.erro !== undefined && meus.lugares !== undefined && !meusAbertos && (
+                  <p role="alert" className="aviso">
+                    {meus.erro}
+                  </p>
+                )}
+                {!temConversa && !semPosicao && <Inicio aoEscolher={enviar} />}
+                {(temConversa || semPosicao) && (
+                  <Conversa
+                    falas={conversa.falas}
+                    esperando={conversa.esperando}
+                    aoResponder={(texto) => {
+                      enviar(texto);
+                    }}
+                    aoReenviar={reenviar}
+                    aoAjustarTeto={abrirOpcoes}
+                    selecionado={selecionado}
+                    aoSelecionar={selecionar}
+                    {...(!larga && { mapaDaResposta: () => mapa('mapa-na-resposta') })}
+                    antes={
+                      semPosicao ? (
+                        <PedirLocal
+                          aoEscolher={(nome) => {
+                            enviar(nome);
+                          }}
+                          aoMarcarNoMapa={() => {
+                            setMudandoLocal(true);
+                          }}
+                        />
+                      ) : undefined
+                    }
+                  />
+                )}
+              </div>
+              {mapaAoLado && <aside className="lado">{mapa('mapa-ao-lado')}</aside>}
+            </main>
+          )}
+        </div>
 
         <footer className="rodape">
           <div className="coluna">
@@ -272,7 +360,7 @@ export function Principal({
               aoEnviar={(texto) => {
                 enviar(texto);
               }}
-              desativado={conversa.esperando}
+              desativado={conversa.esperando || conversa.abrindo}
               {...(semPosicao
                 ? { placeholder: 'Um lugar conhecido', rotulo: 'Lugar de saída' }
                 : temConversa
@@ -284,6 +372,7 @@ export function Principal({
 
         {opcoesAbertas && <Opcoes api={api} aoFechar={fecharOpcoes} aoSair={aoSair} />}
         {meusAbertos && <MeusLugares meus={meus} aoFechar={fecharMeus} />}
+        {gavetaAberta && !larga && <GavetaDeConversas {...propsDaLista} aoFechar={fecharGaveta} />}
       </div>
     </ContextoMeusLugares.Provider>
   );

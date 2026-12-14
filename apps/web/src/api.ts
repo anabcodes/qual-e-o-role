@@ -1,4 +1,11 @@
-import type { ConfigDoBuyer, FalaDoHistorico, LugarSalvo, Posicao, Tarefa } from './tipos.js';
+import type {
+  ConfigDoBuyer,
+  ConversaGravada,
+  LugarSalvo,
+  Posicao,
+  ResumoDaConversa,
+  Tarefa,
+} from './tipos.js';
 
 /** A api respondeu com erro. 401 quer dizer que a sessão acabou. */
 export class ErroDaApi extends Error {
@@ -21,10 +28,19 @@ export class SemConexao extends Error {
 
 export interface PedidoDeTarefa {
   mensagem: string;
+  /** O que a pessoa vê na tela, quando é diferente da mensagem que vai ao agente. */
+  texto?: string;
   posicao?: Posicao;
-  historico?: FalaDoHistorico[];
-  /** Ids dos pedidos anteriores da conversa: a api reaproveita o que eles compraram (M1.1). */
-  anteriores?: string[];
+  /**
+   * A conversa que continua (M8). Sem ela, a api começa uma nova. O histórico e as compras
+   * anteriores a api lê da conversa gravada, nunca do navegador.
+   */
+  conversaId?: string;
+}
+
+export interface TarefaIniciada {
+  id: string;
+  conversaId: string;
 }
 
 /** O lugar conhecido mais perto de uma posição, para a pílula ("perto de …", M3). */
@@ -42,7 +58,7 @@ export interface LugarAchado extends Posicao {
 }
 
 export interface ApiDoBuyer {
-  iniciarTarefa(pedido: PedidoDeTarefa): Promise<string>;
+  iniciarTarefa(pedido: PedidoDeTarefa): Promise<TarefaIniciada>;
   lerTarefa(id: string): Promise<Tarefa>;
   lerConfig(): Promise<ConfigDoBuyer>;
   definirTeto(teto: string): Promise<void>;
@@ -53,6 +69,10 @@ export interface ApiDoBuyer {
   /** Salva pelo id: a api lê os dados do lugar no arquivo da cidade. */
   salvarLugar(id: string): Promise<LugarSalvo>;
   removerLugar(id: string): Promise<void>;
+  /** Minhas conversas (M8), na conta da pessoa. */
+  conversas(): Promise<ResumoDaConversa[]>;
+  lerConversa(id: string): Promise<ConversaGravada>;
+  apagarConversa(id: string): Promise<void>;
 }
 
 /** O cliente da api do buyer (contrato do P9), sempre com o token de acesso. */
@@ -89,8 +109,8 @@ export function criarApi(
 
   return {
     async iniciarTarefa(pedido) {
-      const { id } = await chamar<{ id: string }>('POST', '/tarefas', pedido);
-      return id;
+      const { id, conversaId } = await chamar<TarefaIniciada>('POST', '/tarefas', pedido);
+      return { id, conversaId };
     },
     lerTarefa: (id) => chamar<Tarefa>('GET', `/tarefas/${encodeURIComponent(id)}`),
     lerConfig: () => chamar<ConfigDoBuyer>('GET', '/config'),
@@ -126,6 +146,14 @@ export function criarApi(
     },
     async removerLugar(id) {
       await chamar('DELETE', `/meus-lugares/${encodeURIComponent(id)}`);
+    },
+    async conversas() {
+      const { conversas } = await chamar<{ conversas: ResumoDaConversa[] }>('GET', '/conversas');
+      return conversas;
+    },
+    lerConversa: (id) => chamar<ConversaGravada>('GET', `/conversas/${encodeURIComponent(id)}`),
+    async apagarConversa(id) {
+      await chamar('DELETE', `/conversas/${encodeURIComponent(id)}`);
     },
   };
 }

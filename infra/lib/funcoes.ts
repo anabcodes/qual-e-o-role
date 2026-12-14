@@ -82,6 +82,7 @@ export class Funcoes extends Construct {
       environment: {
         TABELA_TAREFAS: dados.tarefas.tableName,
         TABELA_ORCAMENTO: dados.orcamento.tableName,
+        TABELA_CONVERSAS: dados.conversas.tableName,
         BUCKET_CIDADES: dados.cidades.bucketName,
         FUNCAO_PAGAMENTO: this.buyerPagamento.functionName,
         MODELO_ID: config.modeloId,
@@ -91,6 +92,9 @@ export class Funcoes extends Construct {
     });
     dados.tarefas.grantReadWriteData(this.buyerAgente);
     dados.orcamento.grantReadData(this.buyerAgente);
+    // Minhas conversas (M8): o agente só acrescenta a resposta (uma transação com um Put da fala e
+    // um Update da data da conversa). Não lê, não lista e não apaga conversas.
+    dados.conversas.grant(this.buyerAgente, 'dynamodb:PutItem', 'dynamodb:UpdateItem');
     dados.cidades.grantRead(this.buyerAgente);
     this.buyerPagamento.grantInvoke(this.buyerAgente);
     this.permitirModelo(this.buyerAgente, config.modeloId, guardrail);
@@ -105,11 +109,14 @@ export class Funcoes extends Construct {
         CHAVE_CARTEIRA_ID: carteira.chave.keyId,
         BUCKET_CIDADES: dados.cidades.bucketName,
         TABELA_MEUS_LUGARES: dados.meusLugares.tableName,
+        TABELA_CONVERSAS: dados.conversas.tableName,
       },
     });
     dados.tarefas.grantReadWriteData(this.buyerApi);
     // Meus lugares (M6): só a api do buyer lê e grava a tabela.
     dados.meusLugares.grantReadWriteData(this.buyerApi);
+    // Minhas conversas (M8): a api cria, lista, lê, continua e apaga.
+    dados.conversas.grantReadWriteData(this.buyerApi);
     // Os arquivos de cidade, para dar nome à posição e procurar lugares pelo nome (M3).
     dados.cidades.grantRead(this.buyerApi);
     dados.orcamento.grantReadWriteData(this.buyerApi);
