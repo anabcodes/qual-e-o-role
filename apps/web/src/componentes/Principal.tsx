@@ -1,0 +1,241 @@
+import { useCallback, useMemo, useState } from 'react';
+import type { ApiDoBuyer } from '../api.js';
+import { type Envio, useConversa } from '../conversa.js';
+import { useLocalizacao } from '../localizacao.js';
+import { useTelaLarga } from '../telaLarga.js';
+import type { Posicao, Resposta } from '../tipos.js';
+import { BotaoDeOpcoes, Localizacao, Logo } from './Cabecalho.js';
+import { CampoDeMensagem } from './CampoDeMensagem.js';
+import { Conversa } from './Conversa.js';
+import { ForaRegiao } from './ForaRegiao.js';
+import { Inicio } from './Inicio.js';
+import type { PinoDoMapa } from './Mapa.js';
+import { Mapa } from './MapaSobDemanda.js';
+import { MudarLocal } from './MudarLocal.js';
+import { Opcoes } from './Opcoes.js';
+import { PedirLocal } from './PedirLocal.js';
+
+/** Sem localização, o que a pessoa escreve é de onde ela sai (design, Localização negada). */
+export function mensagemDePartida(lugar: string): string {
+  return `Vou sair de perto de: ${lugar}`;
+}
+
+function pinosDe(resposta: Resposta | undefined): PinoDoMapa[] {
+  return (resposta?.lugares ?? []).map(({ id, nome, lat, lon }) => ({ id, nome, lat, lon }));
+}
+
+export function Principal({
+  api,
+  geolocalizacao,
+  aoSair,
+  intervaloMs,
+}: {
+  api: ApiDoBuyer;
+  geolocalizacao?: Geolocation | undefined;
+  aoSair: () => void;
+  /** Intervalo entre as consultas da tarefa (os testes usam um menor). */
+  intervaloMs?: number;
+}) {
+  const local = useLocalizacao(geolocalizacao);
+  const larga = useTelaLarga();
+  const [opcoesAbertas, setOpcoesAbertas] = useState(false);
+  const [mudandoLocal, setMudandoLocal] = useState(false);
+  const [verMapa, setVerMapa] = useState(false);
+  const [escolhido, setEscolhido] = useState<string>();
+
+  const posicao = local.estado.tipo === 'pronta' ? local.estado.posicao : undefined;
+  const { definir } = local;
+  const conversa = useConversa({
+    api,
+    posicao: () => posicao,
+    aoMudarPartida: useCallback(
+      (partida: { nome: string; lat: number; lon: number }) => {
+        definir({ lat: partida.lat, lon: partida.lon }, 'chat', partida.nome);
+      },
+      [definir],
+    ),
+    aoExpirar: aoSair,
+    ...(intervaloMs !== undefined && { intervaloMs }),
+  });
+
+  const ultimaComLugares = useMemo(
+    () =>
+      conversa.falas.findLast(
+        (f): f is Extract<typeof f, { resposta: Resposta }> =>
+          'resposta' in f && f.resposta.lugares.length > 0,
+      )?.resposta,
+    [conversa.falas],
+  );
+  const pinos = useMemo(() => pinosDe(ultimaComLugares), [ultimaComLugares]);
+
+  // Uma resposta nova começa com o primeiro lugar selecionado, como no design.
+  const selecionado = pinos.some((p) => p.id === escolhido) ? escolhido : pinos[0]?.id;
+
+  const selecionar = useCallback((id: string) => {
+    setEscolhido(id);
+    setVerMapa(false);
+    document
+      .getElementById(`lugar-${id}`)
+      ?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }, []);
+
+  const semPosicao = local.estado.tipo === 'negada' && posicao === undefined;
+  const enviar = (texto: string, mensagem = texto) => {
+    void conversa.enviar({ texto, mensagem: semPosicao ? mensagemDePartida(mensagem) : mensagem });
+  };
+  const reenviar = (envio: Envio) => void conversa.reenviar(envio);
+  const abrirOpcoes = () => {
+    setOpcoesAbertas(true);
+  };
+  const fecharOpcoes = useCallback(() => {
+    setOpcoesAbertas(false);
+  }, []);
+
+  const marcar = (ponto: Posicao) => {
+    local.definir(ponto, 'mapa');
+    setMudandoLocal(false);
+  };
+
+  if (mudandoLocal) {
+    return (
+      <MudarLocal
+        atual={posicao}
+        aoVoltar={() => {
+          setMudandoLocal(false);
+        }}
+        aoMarcar={marcar}
+        aoUsarLocalizacao={() => {
+          local.pedir();
+          setMudandoLocal(false);
+        }}
+      />
+    );
+  }
+  if (local.estado.tipo === 'fora') {
+    return (
+      <ForaRegiao
+        aoEscolherPonto={() => {
+          setMudandoLocal(true);
+        }}
+        aoTentarDeNovo={local.pedir}
+      />
+    );
+  }
+
+  const temConversa = conversa.falas.length > 0 || conversa.esperando;
+  const mapaAoLado = larga && pinos.length > 0;
+  const mapa = (className: string) => (
+    <Mapa
+      className={className}
+      rotulo="Mapa dos lugares"
+      voce={posicao}
+      pinos={pinos}
+      selecionado={selecionado}
+      aoSelecionar={selecionar}
+    />
+  );
+
+  return (
+    <div className={mapaAoLado ? 'app app-com-mapa' : 'app'}>
+      <header className="cabecalho">
+        <Logo />
+        <div className="cabecalho-meio so-largo">
+          <Localizacao
+            estado={local.estado}
+            aoMudar={() => {
+              setMudandoLocal(true);
+            }}
+          />
+        </div>
+        <div className="cabecalho-acoes">
+          {!larga && pinos.length > 0 && (
+            <div role="group" aria-label="Ver como" className="alternar">
+              <button
+                type="button"
+                aria-pressed={!verMapa}
+                onClick={() => {
+                  setVerMapa(false);
+                }}
+              >
+                Lista
+              </button>
+              <button
+                type="button"
+                aria-pressed={verMapa}
+                onClick={() => {
+                  setVerMapa(true);
+                }}
+              >
+                Mapa
+              </button>
+            </div>
+          )}
+          <BotaoDeOpcoes aoAbrir={abrirOpcoes} />
+        </div>
+      </header>
+      <div className="local-estreito so-estreito">
+        <Localizacao
+          estado={local.estado}
+          aoMudar={() => {
+            setMudandoLocal(true);
+          }}
+        />
+      </div>
+
+      {!larga && verMapa && pinos.length > 0 ? (
+        <main className="principal">{mapa('mapa-cheio-estreito')}</main>
+      ) : (
+        <main className={temConversa ? 'principal' : 'principal principal-inicio'}>
+          <div className="coluna">
+            {!temConversa && !semPosicao && <Inicio aoEscolher={enviar} />}
+            {(temConversa || semPosicao) && (
+              <Conversa
+                falas={conversa.falas}
+                esperando={conversa.esperando}
+                aoResponder={(texto) => {
+                  enviar(texto);
+                }}
+                aoReenviar={reenviar}
+                aoAjustarTeto={abrirOpcoes}
+                selecionado={selecionado}
+                aoSelecionar={selecionar}
+                {...(!larga && { mapaDaResposta: () => mapa('mapa-na-resposta') })}
+                antes={
+                  semPosicao ? (
+                    <PedirLocal
+                      aoEscolher={(nome) => {
+                        enviar(nome);
+                      }}
+                      aoMarcarNoMapa={() => {
+                        setMudandoLocal(true);
+                      }}
+                    />
+                  ) : undefined
+                }
+              />
+            )}
+          </div>
+          {mapaAoLado && <aside className="lado">{mapa('mapa-ao-lado')}</aside>}
+        </main>
+      )}
+
+      <footer className="rodape">
+        <div className="coluna">
+          <CampoDeMensagem
+            aoEnviar={(texto) => {
+              enviar(texto);
+            }}
+            desativado={conversa.esperando}
+            {...(semPosicao
+              ? { placeholder: 'Um lugar conhecido', rotulo: 'Lugar de saída' }
+              : temConversa
+                ? { placeholder: 'Responda ou peça outra coisa' }
+                : { placeholder: 'Ex.: um lugar tranquilo pra tomar tereré com os amigos' })}
+          />
+        </div>
+      </footer>
+
+      {opcoesAbertas && <Opcoes api={api} aoFechar={fecharOpcoes} aoSair={aoSair} />}
+    </div>
+  );
+}

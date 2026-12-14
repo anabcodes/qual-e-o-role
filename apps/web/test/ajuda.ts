@@ -1,0 +1,245 @@
+import { vi } from 'vitest';
+import type { ApiDoBuyer } from '../src/api.js';
+import type { Autenticacao } from '../src/autenticacao.js';
+import type { ConfigDoBuyer, Resposta, Tarefa } from '../src/tipos.js';
+
+/** Dentro de Campo Grande (perto do Parque das Nações Indígenas). */
+export const VOCE = { lat: -20.4622, lon: -54.5555 };
+export const SAO_PAULO = { lat: -23.55, lon: -46.63 };
+
+/** Geolocalização falsa; `consultas` conta quantas vezes a posição foi pedida. */
+export function geoQueResponde(
+  posicao: { lat: number; lon: number } | 'negada',
+): Geolocation & { consultas: number } {
+  const geo = {
+    consultas: 0,
+    getCurrentPosition(sucesso: PositionCallback, falha?: PositionErrorCallback | null) {
+      geo.consultas++;
+      if (posicao === 'negada') {
+        falha?.({ code: 1, message: 'negada' } as GeolocationPositionError);
+      } else {
+        sucesso({
+          coords: { latitude: posicao.lat, longitude: posicao.lon },
+        } as GeolocationPosition);
+      }
+    },
+    watchPosition: () => 0,
+    clearWatch: () => undefined,
+  };
+  return geo;
+}
+
+export function respostaVazia(parcial: Partial<Resposta> = {}): Resposta {
+  return {
+    texto: '',
+    foraDoEscopo: false,
+    lugares: [],
+    padroes: [],
+    avisos: [],
+    compras: [],
+    bloqueios: [],
+    total: { gasto: '0', reservado: '0', teto: '0.05' },
+    creditos: [],
+    ...parcial,
+  };
+}
+
+const CONSULTA = '2026-12-13T23:10:00.000Z';
+
+export const FICHA = {
+  encontrado: true,
+  consultadoEm: CONSULTA,
+  dados: {
+    wikidata: 'Q1',
+    nome: 'Morada dos Baís',
+    descricao: 'Casarão histórico do Centro',
+    tipos: ['centro cultural'],
+    desde: 1918,
+    patrimonio: ['patrimônio tombado'],
+    site: 'https://exemplo.org',
+    temArtigoNaWikipedia: true,
+    posicao: { lat: -20.46, lon: -54.6 },
+    distanciaKm: 0.1,
+    foto: {
+      titulo: 'Arquivo:Morada.jpg',
+      url: 'https://upload.wikimedia.org/morada.jpg',
+      largura: 800,
+      altura: 600,
+      pagina: 'https://commons.wikimedia.org/wiki/File:Morada.jpg',
+      autor: 'Fulana',
+      licenca: 'CC BY-SA 4.0',
+    },
+  },
+  creditos: [{ fonte: 'Wikidata', licenca: 'CC0 1.0', url: 'https://www.wikidata.org/wiki/Q1' }],
+};
+
+export const GUIA = {
+  encontrado: true,
+  consultadoEm: CONSULTA,
+  dados: {
+    titulo: 'Parque das Nações Indígenas',
+    artigo: 'https://pt.wikipedia.org/wiki/Parque',
+    resumo: 'Um parque urbano grande.',
+    secoes: [{ titulo: 'Eventos', texto: 'Shows na concha acústica. E muito mais coisa.' }],
+    fotos: [
+      {
+        titulo: 'Arquivo:Parque.jpg',
+        url: 'https://upload.wikimedia.org/parque.jpg',
+        largura: 800,
+        altura: 600,
+        pagina: 'https://commons.wikimedia.org/wiki/File:Parque.jpg',
+        autor: 'Beltrano',
+        licenca: 'CC BY 4.0',
+      },
+    ],
+  },
+  creditos: [
+    {
+      fonte: 'Wikipedia, artigo "Parque"',
+      licenca: 'CC BY-SA 4.0',
+      url: 'https://pt.wikipedia.org/wiki/Parque',
+      aviso: 'Trechos resumidos do artigo.',
+    },
+  ],
+};
+
+export const CLIMA = {
+  encontrado: true,
+  consultadoEm: CONSULTA,
+  dados: {
+    posicao: { lat: -20.4695, lon: -54.5462 },
+    horas: [
+      { hora: '2026-12-13T22:00:00Z', temperaturaC: 25.4, chuvaMm: 0 },
+      { hora: '2026-12-13T23:00:00Z', temperaturaC: 24, chuvaMm: 1.2 },
+      { hora: '2026-12-14T00:00:00Z' },
+    ],
+    chuva: { totalMm: 1.2, horasComChuva: 1, vaiChover: true },
+    sol: { por: '2026-12-13T22:13:00Z' },
+    lua: { fase: 'crescente', graus: 60 },
+  },
+  creditos: [
+    {
+      fonte: 'Dados da MET Norway',
+      licenca: 'NLOD 2.0 e CC BY 4.0',
+      url: 'https://api.met.no/doc/License',
+    },
+  ],
+};
+
+const lugar = (id: string, nome: string, extra: object = {}) => ({
+  id,
+  nome,
+  tipo: 'parque',
+  nomeDoTipo: 'Parque',
+  lat: -20.46,
+  lon: -54.55,
+  distanciaKm: 0.65,
+  arLivre: true,
+  horario: 'confirme o horário' as const,
+  fontes: [{ dataset: 'meta', licenca: 'CDLA-Permissive-2.0' }],
+  ...extra,
+});
+
+export const RESULTADO = respostaVazia({
+  texto: 'Separei 3 lugares perto de você.',
+  lugares: [
+    lugar('a', 'Parque das Nações Indígenas', { guia: GUIA, clima: CLIMA }),
+    lugar('b', 'Morada dos Baís', { arLivre: false, distanciaKm: 2.4, ficha: FICHA }),
+    lugar('c', 'Praça Ary Coelho', {
+      ficha: { encontrado: false, consultadoEm: CONSULTA, motivo: 'Sem item no Wikidata.' },
+    }),
+  ],
+  padroes: ['a pé', 'agora'],
+  avisos: ['O clima não respondeu agora.'],
+  compras: [
+    {
+      oferta: 'guia',
+      lugar: 'Parque das Nações Indígenas',
+      valor: '0.03',
+      estado: 'confirmada',
+      transacao: `0x${'a'.repeat(64)}`,
+      motivo: 'Pra saber o que tem pra fazer.',
+      em: '2026-12-13T23:10:00Z',
+    },
+    {
+      oferta: 'ficha',
+      lugar: 'Morada dos Baís',
+      valor: '0.01',
+      estado: 'reservada',
+      em: '2026-12-13T23:10:01Z',
+    },
+    {
+      oferta: 'clima',
+      lugar: 'Parque das Nações Indígenas',
+      valor: '0.02',
+      estado: 'liberada',
+      em: '2026-12-13T23:10:02Z',
+    },
+  ],
+  bloqueios: [
+    {
+      oferta: 'ficha',
+      lugar: 'Praça Ary Coelho',
+      valor: '0.01',
+      motivo: 'o teto já foi usado.',
+      em: '2026-12-13T23:10:03Z',
+    },
+  ],
+  total: { gasto: '0.03', reservado: '0.01', teto: '0.05' },
+  creditos: ['Lugares: Overture Maps Foundation'],
+});
+
+export const PERGUNTA = respostaVazia({
+  texto: 'Com quem você vai?',
+  pergunta: { texto: 'Com quem você vai?', opcoes: ['Sozinha', 'Com amigos'] },
+});
+
+/** Uma api falsa: cada pedido devolve a próxima resposta da fila. */
+export function apiFalsa(respostas: (Resposta | Partial<Tarefa>)[] = []) {
+  const fila = [...respostas];
+  const tarefas = new Map<string, Tarefa>();
+  let numero = 0;
+  let teto = '0.05';
+  const api = {
+    iniciarTarefa: vi.fn(() => {
+      const id = `tarefa-${String(++numero)}`;
+      const proxima = fila.shift();
+      const tarefa: Tarefa =
+        proxima && 'texto' in proxima
+          ? { id, estado: 'concluida', criadaEm: '', resposta: proxima }
+          : { id, estado: 'falhou', criadaEm: '', ...proxima };
+      tarefas.set(id, tarefa);
+      return Promise.resolve(id);
+    }),
+    lerTarefa: vi.fn((id: string): Promise<Tarefa> =>
+      Promise.resolve(tarefas.get(id) ?? { id, estado: 'em_andamento', criadaEm: '' }),
+    ),
+    lerConfig: vi.fn(() =>
+      Promise.resolve<ConfigDoBuyer>({
+        teto,
+        tetoPadrao: '0.05',
+        tetoMaximo: '1',
+        carteira: null,
+        rede: 'Base Sepolia',
+      }),
+    ),
+    definirTeto: vi.fn((novo: string) => {
+      teto = novo;
+      return Promise.resolve();
+    }),
+  } satisfies ApiDoBuyer;
+  return api;
+}
+
+export function autenticacaoFalsa(parcial: Partial<Autenticacao> = {}): Autenticacao {
+  return {
+    sessaoAtiva: vi.fn(() => Promise.resolve(false)),
+    entrar: vi.fn(() => Promise.resolve('pronto' as const)),
+    definirNovaSenha: vi.fn(() => Promise.resolve()),
+    esqueciASenha: vi.fn(() => Promise.resolve()),
+    redefinirSenha: vi.fn(() => Promise.resolve()),
+    token: vi.fn(() => Promise.resolve('token')),
+    sair: vi.fn(() => Promise.resolve()),
+    ...parcial,
+  };
+}

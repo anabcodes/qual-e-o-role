@@ -1,0 +1,5 @@
+{
+  "api": "http://localhost:4022",
+  "seller": "http://localhost:4021",
+  "auth": { "modo": "local" }
+}

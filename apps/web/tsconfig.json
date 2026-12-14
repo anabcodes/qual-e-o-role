@@ -1,0 +1,13 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "jsx": "react-jsx",
+    "types": ["node", "vite/client"]
+  },
+  "include": ["src", "test", "vite.config.ts"],
+  // O exclude da raiz é herdado e tiraria esta pasta inteira (veja "Erros aprendidos").
+  "exclude": ["**/node_modules", "**/dist"]
+}

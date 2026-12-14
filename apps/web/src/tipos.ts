@@ -1,0 +1,61 @@
+/**
+ * Os contratos que o site desenha. Vêm do código do buyer e do seller (só tipos): assim a tela
+ * quebra no typecheck se a resposta mudar.
+ */
+import type { Resposta } from '../../../services/buyer/src/agente/tarefa.js';
+
+export type {
+  BloqueioDaResposta,
+  CompraDaResposta,
+  LugarDaResposta,
+  Resposta,
+} from '../../../services/buyer/src/agente/tarefa.js';
+export type { Pergunta } from '../../../services/buyer/src/agente/ferramentas.js';
+export type { ClimaECeu, Hora } from '../../../services/seller/src/fontes/metno.js';
+export type { Ficha } from '../../../services/seller/src/fontes/wikidata.js';
+export type { Guia } from '../../../services/seller/src/fontes/wikipedia.js';
+export type { Foto } from '../../../services/seller/src/fontes/commons.js';
+
+export interface Posicao {
+  lat: number;
+  lon: number;
+}
+
+/** O crédito que o seller manda junto com cada dado (RF-37). */
+export interface Credito {
+  fonte: string;
+  licenca: string;
+  url: string;
+  aviso?: string;
+}
+
+/** O corpo que o seller entrega numa compra: o dado, ou o motivo de não haver informação. */
+export type DadoComprado<T> =
+  | { encontrado: true; consultadoEm: string; dados: T; creditos: Credito[] }
+  | { encontrado: false; consultadoEm: string; motivo: string };
+
+/** O que `GET /tarefas/{id}` devolve. */
+export interface Tarefa {
+  id: string;
+  estado: 'em_andamento' | 'concluida' | 'falhou';
+  criadaEm: string;
+  concluidaEm?: string;
+  resposta?: Resposta;
+  /** Quando a tarefa passou do prazo sem resposta. */
+  motivo?: string;
+}
+
+/** O que `GET /config` devolve. */
+export interface ConfigDoBuyer {
+  teto: string;
+  tetoPadrao: string;
+  tetoMaximo: string;
+  carteira: string | null;
+  rede: string;
+}
+
+/** Uma fala anterior, mandada junto com o pedido (até 20). */
+export interface FalaDoHistorico {
+  papel: 'pessoa' | 'agente';
+  texto: string;
+}

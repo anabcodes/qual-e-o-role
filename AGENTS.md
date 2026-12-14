@@ -5,7 +5,8 @@ Leia tudo antes de começar. Na dúvida, pergunte antes de agir.
 
 - Requisitos funcionais e não funcionais: [`docs/requisitos.md`](docs/requisitos.md)
 - Pipeline de qualidade: [`docs/pipeline.md`](docs/pipeline.md)
-- Design (fonte de verdade): a definir (passo P3)
+- Design (fonte de verdade): [Qual é o rolê? · Interface web](https://claude.ai/artifact/1JiecfowcFsRZFWbWNU4pp),
+  artefato no Claude
 
 ## 1. O projeto: Qual é o rolê?
 
@@ -264,14 +265,14 @@ Atualize este quadro a cada passo concluído ou mudança de estado, na mesma bra
 | P1 · Fundação TypeScript | feito | PR #4 | — |
 | P0 · Produto e requisitos | feito | PR #5 | — |
 | P2 · Acessos e conferências | feito | PR #6 | — |
-| P3 · Design | não começado | — | — |
+| P3 · Design | feito | artefato no Claude (link no topo) | ajustes das divergências do P10 |
 | P4 · Infraestrutura (CDK) | feito | PR #7 | — |
 | P5 · Lugares e busca grátis | feito | PR #8 | — |
 | P6 · Seller | feito | PR #9 | — |
 | P7 · Carteira e orçamento | feito | PR #10 | — |
 | P8 · Agente buyer | feito | PR #11 | — |
-| P9 · API e login | em andamento | `feat/p9-api-login` | revisão da Ana e PR |
-| P10 · Frontend | não começado | — | — |
+| P9 · API e login | feito | PR #12 | — |
+| P10 · Frontend | em andamento | `feat/p10-frontend` | revisão da Ana e PR |
 | P11 · Deploy | não começado | — | só a Ana |
 | P12 · Evidências | não começado | — | — |
 
@@ -281,13 +282,15 @@ O que foi descoberto num passo e precisa ser feito em outro. Ao concluir um item
 
 | Onde | Pendência | Descoberta em |
 | --- | --- | --- |
+| Ana, design | Ajustar o design ao que o código não tem como mostrar: endereço na localização e no ponto marcado (não há serviço de endereço; a tela diz "sua localização atual", "ponto marcado no mapa" ou o nome dito no chat), bairro nas opções de lugar com o mesmo nome, passos ao vivo no "Montando seu rolê" (a api só devolve o fim) e botão "Tentar o clima de novo". | P10 |
+| Ana, design | Ajustar o design ao Cognito: "Esqueci a senha" manda um código, não um link (a tela ganhou o passo "Crie a nova senha"), e a senha pede 12 caracteres com maiúscula, minúscula, número e símbolo, não 8. | P10 |
+| Ana, design | Conferir o que o P10 pôs ou mudou: link "Sair da conta" nas Opções avançadas (o design não tem saída), chuva por hora em milímetros (a MET Norway não dá a chance em %), a linha "Considerei: a pé · agora" (RF-03), o selo "Coberto" pelo tipo do lugar quando o Clima comprado prevê chuva e o texto da recusa, que vem do agente (`MENSAGEM_FORA_DO_ESCOPO`) e não é o do design. | P10 |
+| P11 | O fluxo completo local (`SENHA_LOCAL=... npm run local -w services/buyer`, `npm run local -w services/seller` e `npm run dev -w apps/web`) chama o Bedrock: só a Ana roda. O agente não testou o `POST /tarefas` local; as telas de resultado foram conferidas com respostas gravadas nos testes. | P10 |
+| P11 | Depois do deploy, testar o site local contra a AWS (saída `ConfigLocal` no `apps/web/public/config.json`, sem commitar): convite, primeiro acesso, esqueci a senha, geolocalização, uma compra e o teto. Voltar o `config.json` para o modo local antes de commitar. | P10 |
 | Ana, GitHub | Pôr o check `infra` como obrigatório no ruleset depois de ele rodar num PR. | P4 |
 | Repositório | O `.github/rulesets/main.json` não lista `quality` nem `infra`, que já são (ou serão) obrigatórios no GitHub: atualizar o arquivo para bater com o ruleset. | P4 |
 | Dependências | Subir o `aws-cdk-lib` para 2.279.0 ou mais nova quando passar do `min-release-age` (a partir de 18/12/2026). Corrige 2 alertas baixos do `minimatch`, que só roda no synth. | P4 |
-| P10 | Contrato da api do buyer (`services/buyer/src/api/app.ts`), sempre com `Authorization: Bearer <token de acesso>` (o de acesso, não o de id): `POST /tarefas` com `{ mensagem, posicao?, historico? }` responde `202 { id }`; `GET /tarefas/{id}` responde `estado` (`em_andamento`, `concluida` ou `falhou`) e, quando concluída, a `resposta`; `GET /config` mostra `teto`, `tetoPadrao`, `tetoMaximo` e a `carteira`; `PUT /config/teto` com `{ teto: "0.05" }`. | P9 |
-| P10 | O servidor local do buyer, com o login local que existe só nele (passo P10), usa `criarApiDoBuyer` com uma `autenticar` própria, `TarefasEmMemoria`, `OrcamentoEmMemoria` e `executarTarefa` no lugar da Lambda do agente. | P9 |
 | P12 | Evidência do teste de acesso: `curl` no `POST /tarefas` sem token (`401`) e conferir no DynamoDB que nenhuma tarefa nem compra foi criada; depois o mesmo pedido com o token de uma conta convidada. | P9 |
-| P10 | A tela desenha a `Resposta` do agente (`services/buyer/src/agente/tarefa.ts`): `texto`, `pergunta` com as opções clicáveis, `lugares` (com `ficha`, `guia` e `clima` comprados), `climaDaRegiao`, `partida` (nova posição no mapa), `padroes` ("a pé, agora"), `avisos`, `compras`, `bloqueios`, `total` e `creditos`, mais os créditos que vêm dentro de cada dado comprado. | P8 |
 | P11 | O agente só rodou com um modelo roteirizado. Depois do deploy, repetir os cenários do desafio com o Haiku de verdade e ajustar o prompt (`services/buyer/src/agente/prompt.ts`) se ele comprar demais, de menos ou escolher mal entre a Ficha e o Guia. | P8 |
 | Infra | As três Lambdas do buyer usam o mesmo pacote (1,6 MB), então a de pagamento também carrega o código do agente. Separar os pontos de entrada deixa a de pagamento menor e com menos código. | P8 |
 | P11 | Depois do deploy: `CHAVE_CARTEIRA_ID=<saída ChaveCarteiraId> npm run endereco -w services/buyer` mostra o endereço da carteira, que recebe o USDC de teste do faucet da Circle. O teto padrão (0,05) muda com `TABELA_ORCAMENTO=<saída TabelaOrcamento> npm run teto -w services/buyer -- 0.10`. | P7 |
@@ -473,6 +476,8 @@ Registre aqui todo problema que custou tempo, para não repetir. A linha mais no
 
 | Data       | O que aconteceu                                                     | Causa                                                                            | Como evitar                                                                        |
 | ---------- | ------------------------------------------------------------------- | -------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| 2026-12-14 | o mapa ficou em branco, sem erro (worker do MapLibre não carregava e, depois, o contêiner tinha altura 0) | o MapLibre acha o worker pelo próprio endereço, que o Vite não copia; e a classe `maplibregl-map` põe `position: relative` no contêiner | `setWorkerUrl` com o import `?url` do worker; dar ao contêiner `width/height: 100%` e o tamanho ao pai; conferir com captura de tela |
+| 2026-12-14 | um teste de hook estourou a memória do Vitest (exit 134) | o objeto falso foi criado dentro do `renderHook`: cada render gerava outro, o efeito rodava de novo, sem fim | criar os objetos falsos fora do callback do `renderHook` |
 | 2026-12-13 | a Lambda do buyer empacotada nem carregava ("Dynamic require of child_process") | uma dependência em CommonJS (veio com o SDK do Strands) chama `require` dentro do pacote ESM | `banner` no esbuild com `createRequire`; depois do synth, importar o `index.mjs` do `cdk.out` com o Node para ver se carrega |
 | 2026-12-13 | o teste não achou o cabeçalho `payment-required` no 402 | o x402 escreve os cabeçalhos em maiúsculas (`PAYMENT-REQUIRED`) | passar os cabeçalhos do x402 para minúsculas num ponto só, ao montar a resposta |
 | 2026-12-13 | a busca por proximidade da Wikipedia não achou o artigo do parque | muitos artigos não têm coordenada | identificar o lugar pelo Wikidata (nome e `P625`) e seguir o link do item para a Wikipedia |
