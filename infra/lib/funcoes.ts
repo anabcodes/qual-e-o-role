@@ -168,6 +168,10 @@ export class Funcoes extends Construct {
       }),
       loggingFormat: lambda.LoggingFormat.JSON,
       bundling: {
+        // O SDK da AWS e o @smithy vão dentro do pacote, nas versões do package-lock. O runtime
+        // da Lambda não traz todos (faltava o @smithy/fetch-http-handler, que o SDK do Strands
+        // importa) e as versões dele mudam sem aviso: a Lambda nem carregava (P11).
+        bundleAwsSDK: true,
         format: nodejs.OutputFormat.ESM,
         target: 'node24',
         minify: true,
