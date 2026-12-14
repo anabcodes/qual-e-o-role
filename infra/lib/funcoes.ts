@@ -76,6 +76,9 @@ export class Funcoes extends Construct {
     this.buyerAgente = this.funcao('BuyerAgente', 'buyer', 'agente', {
       timeout: Duration.minutes(5),
       memorySize: 1024,
+      // A api chama o agente de forma assíncrona. Sem novas tentativas: repetir uma tarefa que
+      // falhou faria o agente comprar de novo (sempre dentro do teto, mas à toa).
+      retryAttempts: 0,
       environment: {
         TABELA_TAREFAS: dados.tarefas.tableName,
         TABELA_ORCAMENTO: dados.orcamento.tableName,
@@ -169,6 +172,11 @@ export class Funcoes extends Construct {
         target: 'node24',
         minify: true,
         sourceMap: true,
+        // Dependências em CommonJS (do SDK do Strands, por exemplo) chamam `require` de módulos
+        // do Node, que não existe num pacote ESM: sem isto, a Lambda nem carrega (P8).
+        banner:
+          "import { createRequire as __criarRequire } from 'node:module'; " +
+          'const require = __criarRequire(import.meta.url);',
       },
       ...extra,
     });

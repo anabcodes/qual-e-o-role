@@ -1,0 +1,209 @@
+import { ConditionalCheckFailedException, DynamoDBClient } from '@aws-sdk/client-dynamodb';
+import { InvokeCommand, LambdaClient } from '@aws-sdk/client-lambda';
+import { GetObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { DynamoDBDocumentClient, UpdateCommand } from '@aws-sdk/lib-dynamodb';
+import { mockClient } from 'aws-sdk-client-mock';
+import { readFileSync } from 'node:fs';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { lerConfigAgente } from '../../src/agente/config.js';
+import {
+  agente,
+  catalogoDoSeller,
+  cidadesDoBucket,
+  dependenciasDaAws,
+  lerEvento,
+  pagarPelaLambda,
+} from '../../src/agente/lambda.js';
+import type { Resposta } from '../../src/agente/tarefa.js';
+import { TarefasDynamo, TarefasEmMemoria } from '../../src/agente/tarefas.js';
+
+const AMBIENTE = {
+  TABELA_TAREFAS: 'tarefas',
+  TABELA_ORCAMENTO: 'orcamento',
+  BUCKET_CIDADES: 'cidades',
+  FUNCAO_PAGAMENTO: 'pagamento',
+  MODELO_ID: 'us.anthropic.claude-haiku-4-5-20251001-v1:0',
+  GUARDRAIL_ID: 'abc123',
+  GUARDRAIL_VERSAO: '1',
+  SELLER_URL: 'https://seller.example',
+};
+
+const RESPOSTA: Resposta = {
+  texto: 'Oi',
+  foraDoEscopo: false,
+  lugares: [],
+  padroes: [],
+  avisos: [],
+  compras: [],
+  bloqueios: [],
+  total: { gasto: '0', reservado: '0', teto: '0.05' },
+  creditos: [],
+};
+
+describe('configuração do agente', () => {
+  it('lê todas as variáveis e exige HTTPS no seller e Guardrail publicado', () => {
+    expect(lerConfigAgente(AMBIENTE)).toMatchObject({
+      tabelaTarefas: 'tarefas',
+      sellerUrl: 'https://seller.example',
+      guardrailVersao: '1',
+    });
+    expect(lerConfigAgente({ ...AMBIENTE, SELLER_URL: 'http://localhost:4021' }).sellerUrl).toBe(
+      'http://localhost:4021',
+    );
+    expect(() => lerConfigAgente({ ...AMBIENTE, MODELO_ID: ' ' })).toThrow('MODELO_ID');
+    expect(() => lerConfigAgente({ ...AMBIENTE, SELLER_URL: 'http://seller.example' })).toThrow(
+      'HTTPS',
+    );
+    expect(() => lerConfigAgente({ ...AMBIENTE, GUARDRAIL_VERSAO: 'DRAFT' })).toThrow('DRAFT');
+  });
+
+  it('monta as dependências da AWS sem chamar a AWS', () => {
+    const { agente: dependencias, tarefas } = dependenciasDaAws(lerConfigAgente(AMBIENTE));
+    expect(dependencias.modelo.getConfig()).toMatchObject({ modelId: AMBIENTE.MODELO_ID });
+    expect(dependencias.sellerUrl).toBe(AMBIENTE.SELLER_URL);
+    expect(dependencias.agora()).toBeInstanceOf(Date);
+    expect(tarefas).toBeInstanceOf(TarefasDynamo);
+  });
+});
+
+describe('evento do agente', () => {
+  it('aceita só tarefa, mensagem, posição e histórico', () => {
+    expect(
+      lerEvento({
+        tarefaId: 'tarefa-123',
+        mensagem: ' Um bar ',
+        posicao: { lat: -20.46, lon: -54.56 },
+        historico: [{ papel: 'pessoa', texto: 'oi' }],
+      }),
+    ).toEqual({
+      tarefaId: 'tarefa-123',
+      mensagem: 'Um bar',
+      posicao: { lat: -20.46, lon: -54.56 },
+      historico: [{ papel: 'pessoa', texto: 'oi' }],
+    });
+    expect(lerEvento({ tarefaId: 'tarefa-123', mensagem: 'oi' })).toEqual({
+      tarefaId: 'tarefa-123',
+      mensagem: 'oi',
+    });
+    for (const invalido of [
+      null,
+      { tarefaId: 'x', mensagem: 'oi' },
+      { tarefaId: 'tarefa-123', mensagem: '' },
+      { tarefaId: 'tarefa-123', mensagem: 'oi', teto: 1 },
+      { tarefaId: 'tarefa-123', mensagem: 'oi', posicao: { lat: 100, lon: 0 } },
+      { tarefaId: 'tarefa-123', mensagem: 'oi', historico: [{ papel: 'sistema', texto: 'x' }] },
+    ]) {
+      expect(lerEvento(invalido)).toBeUndefined();
+    }
+  });
+
+  it('o handler recusa evento inválido e exige a configuração', async () => {
+    await expect(agente({ mensagem: 'oi' })).rejects.toThrow('inválido');
+    await expect(agente({ tarefaId: 'tarefa-123', mensagem: 'oi' })).rejects.toThrow(
+      'não configurada',
+    );
+  });
+});
+
+describe('integrações da Lambda do agente', () => {
+  const s3 = mockClient(S3Client);
+  const lambda = mockClient(LambdaClient);
+  const dynamo = mockClient(DynamoDBDocumentClient);
+  afterEach(() => {
+    s3.reset();
+    lambda.reset();
+    dynamo.reset();
+  });
+
+  it('lê o arquivo da cidade do bucket uma vez e tenta de novo depois de uma falha', async () => {
+    const arquivo = readFileSync(
+      new URL('../fixtures/campo-grande-ms-recorte.json.gz', import.meta.url),
+    );
+    s3.on(GetObjectCommand)
+      .rejectsOnce(new Error('sem rede'))
+      .resolves({
+        Body: { transformToByteArray: () => Promise.resolve(new Uint8Array(arquivo)) } as never,
+      });
+    const cidades = cidadesDoBucket(new S3Client({}), 'cidades');
+
+    await expect(cidades()).rejects.toThrow('sem rede');
+    const [cidade] = await cidades();
+    expect(cidade?.id).toBe('campo-grande-ms');
+    await cidades();
+    expect(s3.commandCalls(GetObjectCommand)).toHaveLength(2);
+    expect(s3.commandCalls(GetObjectCommand)[1]?.args[0].input).toEqual({
+      Bucket: 'cidades',
+      Key: 'campo-grande-ms.json.gz',
+    });
+  });
+
+  it('recusa um arquivo de cidade vazio', async () => {
+    s3.on(GetObjectCommand).resolves({});
+    await expect(cidadesDoBucket(new S3Client({}), 'cidades')()).rejects.toThrow('vazio');
+  });
+
+  it('chama a Lambda de pagamento só com tarefaId e url', async () => {
+    const comprado = { estado: 'comprado', valor: '0.01' };
+    lambda
+      .on(InvokeCommand)
+      .resolvesOnce({ Payload: new TextEncoder().encode(JSON.stringify(comprado)) as never })
+      .resolvesOnce({ FunctionError: 'Unhandled' });
+    const pagar = pagarPelaLambda(new LambdaClient({}), 'pagamento');
+
+    await expect(pagar({ tarefaId: 'tarefa-123', url: 'https://s/lugar/ficha' })).resolves.toEqual(
+      comprado,
+    );
+    await expect(pagar({ tarefaId: 'tarefa-123', url: 'https://s/lugar/ficha' })).resolves.toEqual({
+      estado: 'falhou',
+      motivo: 'A Lambda de pagamento falhou.',
+    });
+    const entrada = lambda.commandCalls(InvokeCommand)[0]?.args[0].input;
+    expect(entrada?.FunctionName).toBe('pagamento');
+    expect(JSON.parse(new TextDecoder().decode(entrada?.Payload as Uint8Array))).toEqual({
+      tarefaId: 'tarefa-123',
+      url: 'https://s/lugar/ficha',
+    });
+  });
+
+  it('guarda o catálogo por 5 minutos e falha com status de erro', async () => {
+    let agora = 0;
+    const buscar = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ ofertas: [1] }))
+      .mockResolvedValueOnce(new Response('', { status: 500 }));
+    const catalogo = catalogoDoSeller('https://seller.example', buscar, () => agora);
+
+    await expect(catalogo()).resolves.toEqual({ ofertas: [1] });
+    await expect(catalogo()).resolves.toEqual({ ofertas: [1] });
+    expect(buscar).toHaveBeenCalledTimes(1);
+    expect((buscar.mock.calls[0]?.[0] as URL).href).toBe('https://seller.example/catalogo');
+    agora = 5 * 60_000 + 1;
+    await expect(catalogo()).rejects.toThrow('500');
+  });
+
+  it('grava a resposta só numa tarefa que a api criou, sem a posição', async () => {
+    dynamo
+      .on(UpdateCommand)
+      .resolvesOnce({})
+      .rejectsOnce(new ConditionalCheckFailedException({ message: 'x', $metadata: {} }))
+      .rejectsOnce(new Error('throttled'));
+    const tarefas = new TarefasDynamo('tarefas', new DynamoDBClient({}));
+    const em = new Date('2026-12-13T22:00:00Z');
+
+    await tarefas.concluir('tarefa-123', RESPOSTA, em);
+    expect(dynamo.commandCalls(UpdateCommand)[0]?.args[0].input).toMatchObject({
+      TableName: 'tarefas',
+      Key: { pk: 'tarefa#tarefa-123', sk: 'tarefa' },
+      ConditionExpression: 'attribute_exists(pk)',
+      ExpressionAttributeValues: { ':estado': 'concluida', ':resposta': RESPOSTA },
+    });
+    await expect(tarefas.concluir('tarefa-404', RESPOSTA, em)).rejects.toThrow('não existe');
+    await expect(tarefas.concluir('tarefa-123', RESPOSTA, em)).rejects.toThrow('throttled');
+  });
+
+  it('o repositório em memória guarda as respostas', async () => {
+    const tarefas = new TarefasEmMemoria();
+    await tarefas.concluir('tarefa-123', RESPOSTA);
+    expect(tarefas.respostas.get('tarefa-123')).toBe(RESPOSTA);
+  });
+});

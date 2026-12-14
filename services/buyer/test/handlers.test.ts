@@ -1,14 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { agente, api, pagamento } from '../src/handlers.js';
 
-describe('handlers do buyer (provisórios)', () => {
+describe('handlers do buyer', () => {
   it('a api responde 501 até o P9', async () => {
     const resposta = await api();
     expect(resposta.statusCode).toBe(501);
   });
 
-  it('o agente falha até o P8', async () => {
-    await expect(agente()).rejects.toThrow('P8');
+  it('o agente recusa um evento inválido antes de ler a configuração', async () => {
+    await expect(agente({ tarefaId: 'tarefa-123', mensagem: 'oi', teto: 1 })).rejects.toThrow(
+      'Evento do agente inválido.',
+    );
   });
 
   it('o pagamento recusa um pedido com campos além de tarefaId e url (RF-30)', async () => {
