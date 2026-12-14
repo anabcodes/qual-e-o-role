@@ -160,8 +160,21 @@ describe('stack Qual é o rolê?', () => {
           GUARDRAIL_ID: Match.anyValue(),
           GUARDRAIL_VERSAO: Match.anyValue(),
           BUCKET_CIDADES: Match.anyValue(),
+          SELLER_URL: Match.anyValue(),
         }),
       },
+    });
+  });
+
+  it('o agente não repete uma tarefa que falhou, para não comprar de novo (P8)', () => {
+    const t = template();
+    const [agente] = Object.entries(t.findResources('AWS::Lambda::Function')).filter(([id]) =>
+      id.startsWith('FuncoesBuyerAgente'),
+    );
+    expect(agente).toBeDefined();
+    t.hasResourceProperties('AWS::Lambda::EventInvokeConfig', {
+      FunctionName: { Ref: agente?.[0] },
+      MaximumRetryAttempts: 0,
     });
   });
 

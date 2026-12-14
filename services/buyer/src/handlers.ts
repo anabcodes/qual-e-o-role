@@ -1,8 +1,9 @@
 /**
- * Pontos de entrada das Lambdas do buyer. O pagamento chegou no P7; o agente chega no P8 e a api
+ * Pontos de entrada das Lambdas do buyer. O pagamento chegou no P7, o agente no P8; a api chega
  * no P9.
  */
 export { pagamento } from './carteira/lambda.js';
+export { agente } from './agente/lambda.js';
 
 export interface RespostaHttp {
   statusCode: number;
@@ -16,8 +17,4 @@ export function api(): Promise<RespostaHttp> {
     headers: { 'content-type': 'application/json; charset=utf-8' },
     body: JSON.stringify({ erro: 'Ainda não implementado (passo P9).' }),
   });
-}
-
-export function agente(): Promise<never> {
-  return Promise.reject(new Error('Ainda não implementado (passo P8).'));
 }

@@ -114,7 +114,7 @@ mais caro e mais rico, mas só existe para lugares conhecidos. O Clima e céu é
 | RNF-03 | Todo dado mostrado vem de uma fonte da seção 5, com o horário da consulta. Mocks e respostas gravadas existem só nos testes.                                                     |
 | RNF-04 | As chamadas à MET Norway e à Wikimedia usam um User-Agent com o nome do app e um contato, e seguem o cache dos termos (na MET Norway: coordenada com até 4 casas, `Expires` e `If-Modified-Since`). O contato fica numa configuração (`.env` local e deploy), nunca no Git. |
 | RNF-05 | Cada tarefa tem um limite de chamadas de ferramentas e de turnos do agente, garantido no código.                                                                                 |
-| RNF-06 | A posição da pessoa é usada só durante a tarefa. O histórico não guarda a coordenada exata.                                                                                      |
+| RNF-06 | A posição da pessoa é usada só durante a tarefa: vai no pedido para o agente e nunca é gravada. O histórico não guarda a coordenada exata, e o Clima e céu da região da pessoa (sem um lugar) é consultado com a coordenada em 2 casas (cerca de 1 km). |
 | RNF-07 | O deploy na AWS é manual, nunca por CI/CD. A CI só roda lint, testes e build.                                                                                                    |
 
 ## 4. Cenários de aceite
