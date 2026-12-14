@@ -266,8 +266,8 @@ Atualize este quadro a cada passo concluído ou mudança de estado, na mesma bra
 | P2 · Acessos e conferências | feito | PR #6 | — |
 | P3 · Design | não começado | — | — |
 | P4 · Infraestrutura (CDK) | feito | PR #7 | — |
-| P5 · Lugares e busca grátis | em andamento | `feat/p5-lugares` | revisão da Ana e PR |
-| P6 · Seller | não começado | — | — |
+| P5 · Lugares e busca grátis | feito | PR #8 | — |
+| P6 · Seller | em andamento | `feat/p6-seller` | revisão da Ana e PR |
 | P7 · Carteira e orçamento | não começado | — | — |
 | P8 · Agente buyer | não começado | — | — |
 | P9 · API e login | não começado | — | — |
@@ -284,7 +284,9 @@ O que foi descoberto num passo e precisa ser feito em outro. Ao concluir um item
 | Ana, GitHub | Pôr o check `infra` como obrigatório no ruleset depois de ele rodar num PR. | P4 |
 | Repositório | O `.github/rulesets/main.json` não lista `quality` nem `infra`, que já são (ou serão) obrigatórios no GitHub: atualizar o arquivo para bater com o ruleset. | P4 |
 | Dependências | Subir o `aws-cdk-lib` para 2.279.0 ou mais nova quando passar do `min-release-age` (a partir de 18/12/2026). Corrige 2 alertas baixos do `minimatch`, que só roda no synth. | P4 |
-| P6 | Trocar o handler provisório do seller (`services/seller/src/handlers.ts`, responde 501). O seller deve recusar subir com o endereço zero (`0x000…000`), que é o placeholder do synth. Usar a tabela `Cache` com o `Expires` da MET Norway. | P4 |
+| P7, P8 | As rotas pagas recebem `nome`, `lat` e `lon` (o Clima, só `lat` e `lon`) e respondem 404 quando a fonte não tem o dado e 502 quando a fonte falha: nos dois casos o pagamento não é liquidado, e o buyer libera a reserva. A Ficha traz `temArtigoNaWikipedia`, que ajuda o agente a decidir se vale comprar o Guia. | P6 |
+| P5 | O arquivo da cidade tem o mesmo lugar grande repetido com posições diferentes (por exemplo, 5 vezes o Parque das Nações Indígenas, até 6 km entre elas). Juntar as repetições no `gerar-cidade` ou na busca, para a lista não mostrar o mesmo parque várias vezes. | P6 |
+| P11 | O seller na AWS precisa de `-c contatoUserAgent=...` com um contato real: ele recusa subir com o placeholder do synth, e também com o endereço zero em `sellerPayTo`. | P6 |
 | P7, P8, P9 | Trocar os handlers provisórios do buyer (`pagamento`, `agente` e `api` em `services/buyer/src/handlers.ts`). | P4 |
 | P8 | As ferramentas grátis do agente usam `buscarLugares`, `localizarPorNome` e `meSurpreenda` (`services/buyer/src/lugares/`). A Lambda do agente lê o arquivo da cidade do bucket (`BUCKET_CIDADES`) uma vez e guarda na memória; fora de uma cidade coberta (`cidadeQueCobre`), avisa que a região não é coberta. O período vem de `periodoDe` (horário de Campo Grande). | P5 |
 | P8 | O Overture tem ruído (por exemplo, condomínios marcados como parque). O agente não deve afirmar o que um lugar é só pelo tipo: para isso existem a Ficha e o Guia. | P5 |
@@ -468,6 +470,8 @@ Registre aqui todo problema que custou tempo, para não repetir. A linha mais no
 
 | Data       | O que aconteceu                                                     | Causa                                                                            | Como evitar                                                                        |
 | ---------- | ------------------------------------------------------------------- | -------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| 2026-12-13 | o teste não achou o cabeçalho `payment-required` no 402 | o x402 escreve os cabeçalhos em maiúsculas (`PAYMENT-REQUIRED`) | passar os cabeçalhos do x402 para minúsculas num ponto só, ao montar a resposta |
+| 2026-12-13 | a busca por proximidade da Wikipedia não achou o artigo do parque | muitos artigos não têm coordenada | identificar o lugar pelo Wikidata (nome e `P625`) e seguir o link do item para a Wikipedia |
 | 2026-12-13 | o script do Overture rodou 10 min sem terminar | com os valores como parâmetros, o DuckDB não usa as estatísticas do Parquet e lê o mundo inteiro | no DuckDB sobre Parquet remoto, pôr os filtros de bbox como literais (vindos só de constantes do código) |
 | 2026-12-13 | uma fonte de dados central teve de sair depois de o código estar pronto | os termos de uso proibiam revender o dado, e o produto vendia esse dado por x402 | ler os termos de cada integração antes de escrever o código (regra 2.6)            |
 | 2026-12-13 | o site pareceu grande demais e os tamanhos foram reduzidos à toa    | o navegador estava com zoom                                                      | conferir o zoom (Ctrl+0) antes de julgar tamanhos; comparar com capturas a 100%    |

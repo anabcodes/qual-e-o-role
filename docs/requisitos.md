@@ -60,7 +60,7 @@ categorias e atalhos clicáveis, e mostra os lugares em cartões e no mapa.
 | RF-20 | O seller deve publicar de graça um catálogo com o preço, a cobertura e a atualização de cada oferta.                                                               |
 | RF-21 | Cada resposta paga deve trazer a fonte, o horário da consulta e os créditos exigidos pela licença (seção 5).                                                       |
 | RF-22 | As rotas do seller e o catálogo não exigem login: qualquer cliente x402 consulta as ofertas e paga.                                                                |
-| RF-23 | Quando a fonte não tem o dado (por exemplo, um lugar sem artigo na Wikipedia), a rota responde que não há informação, sem conteúdo inventado.                       |
+| RF-23 | Quando a fonte não tem o dado (por exemplo, um lugar sem artigo na Wikipedia), a rota responde `404` dizendo que não há informação, sem conteúdo inventado, e o pagamento não é liquidado. Se a fonte falhar, responde `502`, também sem cobrança. |
 
 | Rota                | Preço (USDC) | O que entrega                                                                                                                                 | Cobertura                                                                                     | Atualização                      |
 | ------------------- | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- | -------------------------------- |
