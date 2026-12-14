@@ -4,11 +4,19 @@ import { describe, expect, it, vi } from 'vitest';
 import { criarApi, ErroDaApi, SemConexao } from '../src/api.js';
 import { autenticacaoLocal, ErroDeLogin } from '../src/autenticacao.js';
 import { carregarConfig, lerConfigDoSite } from '../src/config.js';
-import { historicoDe, useConversa, type Fala } from '../src/conversa.js';
+import { anterioresDe, historicoDe, useConversa, type Fala } from '../src/conversa.js';
 import { consultadoEm, dadoComprado, distancia, hora, usdc } from '../src/formatos.js';
 import { useLocalizacao } from '../src/localizacao.js';
 import { estaCoberta } from '../src/regiao.js';
-import { apiFalsa, geoQueResponde, PERGUNTA, RESULTADO, SAO_PAULO, VOCE } from './ajuda.js';
+import {
+  apiFalsa,
+  geoQueResponde,
+  PERGUNTA,
+  RESULTADO,
+  respostaVazia,
+  SAO_PAULO,
+  VOCE,
+} from './ajuda.js';
 
 const json = (status: number, corpo: unknown) =>
   new Response(JSON.stringify(corpo), { status, headers: { 'content-type': 'application/json' } });
@@ -240,7 +248,21 @@ describe('conversa', () => {
       texto: 'a',
       mensagem: 'a',
     }));
-    expect(historicoDe(muitas)).toHaveLength(20);
+    expect(historicoDe(muitas)).toHaveLength(12);
+  });
+
+  it('manda os ids dos últimos 10 pedidos da conversa (M1.1)', () => {
+    const falas = Array.from({ length: 12 }, (_, i): Fala => ({
+      id: String(i),
+      papel: 'agente',
+      resposta: respostaVazia(),
+      tarefaId: `tarefa-${String(i)}`,
+    }));
+    const pessoa: Fala = { id: 'p', papel: 'pessoa', texto: 'oi', mensagem: 'oi' };
+    const anteriores = anterioresDe([pessoa, ...falas]);
+    expect(anteriores).toHaveLength(10);
+    expect(anteriores[0]).toBe('tarefa-2');
+    expect(anterioresDe([pessoa])).toEqual([]);
   });
 
   it('consulta até a tarefa terminar e avisa a nova partida', async () => {

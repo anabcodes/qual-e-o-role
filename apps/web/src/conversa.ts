@@ -10,14 +10,19 @@ export interface Envio {
 
 export type Fala =
   | { id: string; papel: 'pessoa'; texto: string; mensagem: string }
-  | { id: string; papel: 'agente'; resposta: Resposta }
+  | { id: string; papel: 'agente'; resposta: Resposta; tarefaId?: string }
   /** "Caiu a conexão": a mensagem fica guardada para mandar de novo. */
   | { id: string; papel: 'agente'; erro: 'conexao'; envio: Envio }
   | { id: string; papel: 'agente'; erro: 'falhou'; texto: string };
 
 const FALHOU = 'Não consegui terminar este pedido agora. Tente de novo daqui a pouco.';
-/** O mesmo limite da api: até 20 falas, de até 4000 caracteres. */
-const FALAS_NO_HISTORICO = 20;
+/**
+ * Até 12 falas (6 idas e voltas), de até 4000 caracteres. A api aceita até 20; menos falas são
+ * menos tokens em cada chamada ao modelo (revisão de desempenho do M1.1).
+ */
+const FALAS_NO_HISTORICO = 12;
+/** O mesmo limite da api: os ids dos últimos 10 pedidos da conversa. */
+const PEDIDOS_ANTERIORES = 10;
 const TAMANHO_DA_FALA = 4000;
 /** Falhas seguidas de conexão ao consultar a tarefa antes de desistir. */
 const TENTATIVAS_DE_CONSULTA = 5;
@@ -37,6 +42,13 @@ export function historicoDe(falas: readonly Fala[]): FalaDoHistorico[] {
   return historico
     .slice(-FALAS_NO_HISTORICO)
     .map((f) => ({ ...f, texto: f.texto.slice(0, TAMANHO_DA_FALA) }));
+}
+
+/** Os ids dos pedidos anteriores da conversa, para não comprar de novo o mesmo dado (M1.1). */
+export function anterioresDe(falas: readonly Fala[]): string[] {
+  return falas
+    .flatMap((fala) => ('tarefaId' in fala ? [fala.tarefaId] : []))
+    .slice(-PEDIDOS_ANTERIORES);
 }
 
 export interface OpcoesDaConversa {
@@ -101,6 +113,7 @@ export function useConversa(opcoes: OpcoesDaConversa) {
       const mensagem = envio.mensagem.trim();
       if (texto === '' || mensagem === '') return;
       const historico = historicoDe(falasAtuais.current);
+      const anteriores = anterioresDe(falasAtuais.current);
       acrescentar({ id: novoId(), papel: 'pessoa', texto, mensagem });
       setEsperando(true);
       const { api, posicao } = atual.current;
@@ -110,11 +123,12 @@ export function useConversa(opcoes: OpcoesDaConversa) {
           mensagem,
           ...(onde && { posicao: onde }),
           ...(historico.length > 0 && { historico }),
+          ...(anteriores.length > 0 && { anteriores }),
         });
         const tarefa = await acompanhar(id);
         if (!tarefa) return;
         if (tarefa.estado === 'concluida' && tarefa.resposta) {
-          acrescentar({ id: novoId(), papel: 'agente', resposta: tarefa.resposta });
+          acrescentar({ id: novoId(), papel: 'agente', resposta: tarefa.resposta, tarefaId: id });
           if (tarefa.resposta.partida) atual.current.aoMudarPartida(tarefa.resposta.partida);
         } else {
           acrescentar({

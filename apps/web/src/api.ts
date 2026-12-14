@@ -23,6 +23,8 @@ export interface PedidoDeTarefa {
   mensagem: string;
   posicao?: Posicao;
   historico?: FalaDoHistorico[];
+  /** Ids dos pedidos anteriores da conversa: a api reaproveita o que eles compraram (M1.1). */
+  anteriores?: string[];
 }
 
 export interface ApiDoBuyer {

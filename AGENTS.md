@@ -282,6 +282,8 @@ O que foi descoberto num passo e precisa ser feito em outro. Ao concluir um item
 
 | Onde | Pendência | Descoberta em |
 | --- | --- | --- |
+| Ana, design | Ajustar o design ao M1.1: sai o contador "Pergunta N de 2" (fica a pergunta com as opções e, se for sobre chuva, o ícone), e um dado reaproveitado de um pedido anterior aparece numa linha ("Usei a previsão da resposta anterior, consultada às 10h05"), sem o bloco de compras; o texto do agente pode ter nomes de lugar em negrito. | M1.1 |
+| P11 | Depois do deploy do M1.1, conferir no log da Lambda do agente o evento `uso_do_modelo`: `lidosDoCache` acima de zero nos pedidos com várias chamadas e o número de chamadas por pedido. Registrar os números reais no M1.1. | M1.1 |
 | Ana, design | Ajustar o design ao que o código não tem como mostrar: endereço na localização e no ponto marcado (não há serviço de endereço; a tela diz "sua localização atual", "ponto marcado no mapa" ou o nome dito no chat), bairro nas opções de lugar com o mesmo nome, passos ao vivo no "Montando seu rolê" (a api só devolve o fim) e botão "Tentar o clima de novo". | P10 |
 | Ana, design | Ajustar o design ao Cognito: "Esqueci a senha" manda um código, não um link (a tela ganhou o passo "Crie a nova senha"), e a senha pede 12 caracteres com maiúscula, minúscula, número e símbolo, não 8. | P10 |
 | Ana, design | Conferir o que o P10 pôs ou mudou: link "Sair da conta" nas Opções avançadas (o design não tem saída), chuva por hora em milímetros (a MET Norway não dá a chance em %), a linha "Considerei: a pé · agora" (RF-03), o selo "Coberto" pelo tipo do lugar quando o Clima comprado prevê chuva e o texto da recusa, que vem do agente (`MENSAGEM_FORA_DO_ESCOPO`) e não é o do design. | P10 |
@@ -485,7 +487,8 @@ O `apps/web/public/config.json` com os valores da AWS fica só no computador da 
 
 | Passo | Estado | Onde está | O que falta |
 | --- | --- | --- | --- |
-| M1 · Ajustes do prompt de compras | em andamento | `fix/prompt-compras` | revisão da Ana, PR e deploy (só a Ana) |
+| M1 · Ajustes do prompt de compras | feito | PR #16, no ar | — |
+| M1.1 · Memória das compras na conversa | feito | `feat/m1-1-memoria-compras`, no ar | PR |
 | M2 · Design das melhorias | não começado | — | — |
 | M3 · Localização automática, busca e local lembrado | não começado | — | — |
 | M4 · Endereço e Google Maps no cartão | não começado | — | — |
@@ -509,6 +512,55 @@ O `apps/web/public/config.json` com os valores da AWS fica só no computador da 
   mockado. Deploy: só a Ana.
 - **Pronto quando:** testes verdes e, depois do deploy da Ana, a conversa de teste mostra o Clima no "ar livre", a
   Ficha depois de um Guia sem artigo e nenhum "quer que eu compre?".
+
+### M1.1 · Memória das compras na conversa
+
+- **Quem faz:** agente.
+- **Objetivo:** a conversa parece uma conversa: o agente lembra o que já comprou nela e não paga de novo pelo mesmo
+  dado, e a tela não repete o que já mostrou. Nos testes do M1, depois de "ar livre" e "agora mesmo", o agente
+  comprou o Clima duas vezes e a tela mostrou a previsão de novo, porque o histórico vai ao agente só como texto.
+- **O que será feito:**
+  - **antes de tudo, uma revisão de desempenho do agente:** quantos tokens cada pedido gasta (prompt de sistema,
+    descrições das ferramentas, histórico, resultados das ferramentas e resposta), quantas chamadas ao modelo ele
+    faz e o que dá para cortar sem piorar as respostas (por exemplo, resultados menores, histórico mais curto e
+    cache do prompt no Bedrock). A conclusão, com os números antes e depois, fica registrada no passo;
+  - o site manda, junto com a mensagem, os ids dos pedidos anteriores da conversa;
+  - o backend lê esses pedidos no DynamoDB, só os da própria pessoa (conferindo o login), e entrega ao agente os
+    dados já comprados. Os dados continuam vindo da fonte, nunca do navegador;
+  - regra no prompt: Clima comprado nesta conversa há menos de 1 hora, ou a Ficha e o Guia de um lugar já
+    comprados, são usados de novo sem nova compra;
+  - na tela, a previsão aparece só na resposta que comprou; nas seguintes, no máximo uma linha ("Usei a previsão da
+    resposta anterior, consultada às 10h05"). "Informações compradas neste pedido" aparece só quando houve compra
+    ou bloqueio naquela mensagem;
+  - sai o contador "Pergunta N de 2"; fica só a pergunta com as opções.
+- **O que não muda:** o teto continua por mensagem (cada pedido tem o próprio teto, RF-29).
+- **Regras do passo:** o Bedrock e o DynamoDB seguem simulados nos testes. Tirar o "Pergunta N de 2" é divergência
+  do design: anotar nas pendências para a Ana ajustar o artefato (2.8). Deploy: só a Ana.
+- **Pronto quando:** a revisão de desempenho está registrada, com os cortes aplicados; testes cobrem a reutilização do Clima, a recusa de pedidos anteriores de outra pessoa e a tela
+  sem repetir; depois do deploy da Ana, "ar livre" seguido de "agora mesmo" compra o Clima uma vez só.
+- **Revisão de desempenho (resultado):** medida com o modelo roteirizado, no pedido "pôr do sol" com Guia, Clima e
+  Ficha (7 chamadas ao modelo). Os tokens são estimados pelo tamanho do texto (cerca de 3,3 caracteres por token).
+  - **Onde vai o gasto:** cada chamada reenvia tudo. As definições das ferramentas (~1.700 tokens) e o prompt de
+    sistema (~1.200) se repetem nas 7 chamadas e são mais da metade da entrada. Depois vêm os resultados das
+    compras: o Guia ia com fotos, links e créditos (~1.900 tokens), o catálogo inteiro (~750) e o Clima com 12
+    horas em UTC (~550).
+  - **Cortes aplicados:**
+    - o modelo recebe um resumo dos dados comprados, sem fotos, links e créditos, com as horas no horário local;
+      a tela continua recebendo tudo (`services/buyer/src/agente/resumo.ts`). Os resultados caíram cerca de 40%;
+    - o catálogo vai ao modelo só com a ferramenta, o preço, a entrega e a cobertura;
+    - cache do prompt no Bedrock (`cacheConfig: { strategy: 'auto' }`): as ferramentas, o prompt de sistema e a
+      conversa são relidos a 10% do preço nas chamadas seguintes da mesma tarefa, quando passam do mínimo do
+      modelo para um ponto de cache;
+    - o Guardrail avalia só a mensagem nova da pessoa (`guardLatestUserMessage`), e não a conversa inteira com
+      os resultados das ferramentas a cada chamada. Ele é cobrado por texto avaliado;
+    - o prompt pede para chamar juntas as ferramentas independentes: menos chamadas ao modelo;
+    - o histórico enviado pelo site caiu de 20 para 12 falas.
+  - **Números:** sem o cache e com as mesmas 7 chamadas, a entrada estimada caiu de ~37.500 para ~32.300 tokens
+    (−14%). As regras novas do prompt somam ~200 tokens. O cache e as chamadas em paralelo só aparecem com o
+    Haiku de verdade: a Lambda do agente grava no log, a cada tarefa, o evento `uso_do_modelo` (chamadas,
+    entrada, saída e tokens lidos e gravados no cache, sem o texto da pessoa) para medir depois do deploy.
+  - **Primeiro número real (14/12/2026):** um pedido "ar livre" com o Clima fez 3 chamadas ao modelo, com 9.188
+    tokens lidos do cache (a 10% do preço), 5.277 gravados no cache e só 15 cobrados pelo preço cheio.
 
 ### M2 · Design das melhorias
 

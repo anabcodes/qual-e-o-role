@@ -12,6 +12,7 @@ import {
   type Pergunta,
   Sessao,
 } from './ferramentas.js';
+import { type Comprada, consultadoEm } from './memoria.js';
 import { MENSAGEM_FORA_DO_ESCOPO, promptDeSistema } from './prompt.js';
 
 /** Uma fala anterior da conversa, para o agente entender respostas como "a segunda opção". */
@@ -27,6 +28,8 @@ export interface PedidoDaTarefa {
   /** Usada só durante a tarefa; não é gravada (RNF-06). */
   posicao?: Posicao;
   historico?: Fala[];
+  /** Dados comprados em pedidos anteriores da conversa, lidos pela api do DynamoDB (M1.1). */
+  compradas?: Comprada[];
 }
 
 export interface DependenciasDoAgente extends DependenciasDasFerramentas {
@@ -34,6 +37,18 @@ export interface DependenciasDoAgente extends DependenciasDasFerramentas {
   /** Os arquivos das cidades cobertas, lidos uma vez por instância. */
   cidades: () => Promise<readonly Cidade[]>;
   extrato: (tarefaId: string) => Promise<Extrato | undefined>;
+  /** Recebe os tokens e as chamadas ao modelo de cada tarefa, para acompanhar o custo. */
+  registrarUso?: (uso: UsoDoModelo) => void;
+}
+
+/** Tokens e chamadas ao modelo numa tarefa. Não leva o texto da pessoa nem a posição. */
+export interface UsoDoModelo {
+  tarefaId: string;
+  chamadas: number;
+  entrada: number;
+  saida: number;
+  lidosDoCache: number;
+  gravadosNoCache: number;
 }
 
 export interface LugarDaResposta extends Resultado {
@@ -83,6 +98,13 @@ export interface Resposta {
   /** Em USDC de teste: gasto confirmado, reservas pendentes e teto da tarefa. */
   total: { gasto: string; reservado: string; teto: string };
   creditos: string[];
+  /** Dados de pedidos anteriores usados de novo, sem nova cobrança: a tela mostra uma linha. */
+  reaproveitados?: { oferta: IdDaOferta; lugar?: string; consultadoEm: string }[];
+  /**
+   * O que esta tarefa comprou, guardado com ela para os próximos pedidos da conversa (M1.1). A
+   * api não devolve este campo ao site.
+   */
+  compradas?: Comprada[];
 }
 
 const FUSO = 'America/Campo_Grande';
@@ -156,7 +178,8 @@ export async function executarTarefa(
 ): Promise<Resposta> {
   const agora = dependencias.agora();
   const cidades = await dependencias.cidades();
-  const sessao = new Sessao(pedido.tarefaId, pedido.posicao, cidades);
+  const compradasAntes = pedido.compradas ?? [];
+  const sessao = new Sessao(pedido.tarefaId, pedido.posicao, cidades, compradasAntes);
   const coberta = pedido.posicao && cidadeQueCobre(pedido.posicao);
   if (pedido.posicao && !coberta) {
     sessao.avisos.add('Sua localização está fora das cidades cobertas pelo app.');
@@ -172,6 +195,12 @@ export async function executarTarefa(
       periodo: periodoDe(agora),
       ...(coberta && { cidade: coberta.nome }),
       posicao: !pedido.posicao ? 'desconhecida' : coberta ? 'conhecida' : 'fora_da_cobertura',
+      jaComprado: compradasAntes.map((c) => ({
+        oferta: c.oferta,
+        consultadoAs: horaLocal(new Date(c.consultadoEm)),
+        ...(c.lugar !== undefined && { lugar: c.lugar }),
+        ...(c.lugarId !== undefined && { lugarId: c.lugarId }),
+      })),
     }),
     printer: false,
   });
@@ -180,6 +209,18 @@ export async function executarTarefa(
   let foraDoEscopo = false;
   try {
     const resultado = await agente.invoke(prompt, { limits: { turns: LIMITES.turnos } });
+    const metricas = resultado.metrics;
+    if (metricas) {
+      const uso = metricas.accumulatedUsage;
+      dependencias.registrarUso?.({
+        tarefaId: pedido.tarefaId,
+        chamadas: metricas.cycleCount,
+        entrada: uso.inputTokens,
+        saida: uso.outputTokens,
+        lidosDoCache: uso.cacheReadInputTokens ?? 0,
+        gravadosNoCache: uso.cacheWriteInputTokens ?? 0,
+      });
+    }
     texto = textoFinal(resultado.lastMessage);
     if (resultado.stopReason === 'guardrailIntervened') {
       texto = MENSAGEM_FORA_DO_ESCOPO;
@@ -188,12 +229,27 @@ export async function executarTarefa(
       if (texto === '') texto = LIMITE;
     }
     foraDoEscopo = texto === MENSAGEM_FORA_DO_ESCOPO;
-  } catch {
+  } catch (erro) {
+    // Só o tipo e a mensagem do erro, nunca o pedido da pessoa: para achar a causa no log.
+    console.error(
+      JSON.stringify({
+        evento: 'falha_do_agente',
+        tarefaId: pedido.tarefaId,
+        erro: erro instanceof Error ? erro.name : 'desconhecido',
+        mensagem: erro instanceof Error ? erro.message.slice(0, 500) : '',
+      }),
+    );
     texto = FALHA;
     sessao.avisos.add(FALHA);
   }
 
-  return montarResposta(sessao, texto, foraDoEscopo, await dependencias.extrato(pedido.tarefaId));
+  return montarResposta(
+    sessao,
+    texto,
+    foraDoEscopo,
+    await dependencias.extrato(pedido.tarefaId),
+    agora,
+  );
 }
 
 /** Monta a resposta só com o que o código registrou (RF-27). */
@@ -202,6 +258,7 @@ export function montarResposta(
   texto: string,
   foraDoEscopo: boolean,
   extrato: Extrato | undefined,
+  agora: Date = new Date(),
 ): Resposta {
   const lugares: LugarDaResposta[] = foraDoEscopo
     ? []
@@ -235,6 +292,24 @@ export function montarResposta(
   }));
   const saldo = extrato?.saldo ?? { teto: 0, gasto: 0, reservado: 0, disponivel: 0 };
 
+  const compradas: Comprada[] = sessao.entregas
+    .filter((e) => e.estado === 'comprado')
+    .map((e) => {
+      const lugar = e.lugarId === undefined ? undefined : sessao.vistos.get(e.lugarId);
+      return {
+        oferta: e.oferta,
+        url: e.url,
+        ...(lugar && { lugarId: lugar.id, lugar: lugar.nome }),
+        dados: e.dados,
+        consultadoEm: consultadoEm(e.dados, agora),
+      };
+    });
+  const reaproveitados = sessao.reaproveitados.map((c) => ({
+    oferta: c.oferta,
+    ...(c.lugar !== undefined && { lugar: c.lugar }),
+    consultadoEm: c.consultadoEm,
+  }));
+
   const cidade = sessao.cidadeAtual();
   return {
     texto,
@@ -249,5 +324,7 @@ export function montarResposta(
     bloqueios,
     total: { gasto: usdc(saldo.gasto), reservado: usdc(saldo.reservado), teto: usdc(saldo.teto) },
     creditos: lugares.length > 0 && cidade ? [cidade.atribuicao] : [],
+    ...(reaproveitados.length > 0 && { reaproveitados }),
+    ...(compradas.length > 0 && { compradas }),
   };
 }

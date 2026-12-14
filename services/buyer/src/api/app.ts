@@ -2,8 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { unidadesParaUsdc, usdcParaUnidades } from '@projeto/shared';
 import { z } from 'zod';
 import { type Orcamento, TETO_PADRAO } from '../carteira/orcamento.js';
+import { compradasQueValem } from '../agente/memoria.js';
 import { ESQUEMA_DO_PEDIDO, ID_DA_TAREFA } from '../agente/pedido.js';
-import type { PedidoDaTarefa } from '../agente/tarefa.js';
+import type { PedidoDaTarefa, Resposta } from '../agente/tarefa.js';
 import { type RepositorioDeTarefas, VALIDADE_DA_TAREFA_DIAS } from '../agente/tarefas.js';
 import type { Autenticar } from './autenticacao.js';
 
@@ -71,6 +72,13 @@ function lerCorpo(evento: EventoHttp): unknown {
   }
 }
 
+/** A resposta sem os dados guardados para os próximos pedidos: a tela já recebeu o que usa. */
+function semCompradas(resposta: Resposta): Omit<Resposta, 'compradas'> {
+  const publica: Partial<Resposta> = { ...resposta };
+  delete publica.compradas;
+  return publica as Omit<Resposta, 'compradas'>;
+}
+
 function usdc(unidades: number): string {
   return unidadesParaUsdc(BigInt(unidades));
 }
@@ -102,13 +110,26 @@ export function criarApiDoBuyer(dependencias: DependenciasDaApi) {
         );
         // O teto da tarefa é copiado da configuração agora (RF-29) e não muda depois.
         await dependencias.orcamento.abrir(id, criadaEm);
-        const { mensagem, posicao, historico } = pedido.data;
+        const { mensagem, posicao, historico, anteriores } = pedido.data;
+        // Os dados comprados nos pedidos anteriores da conversa (M1.1). Só valem as tarefas da
+        // própria pessoa: as de outra pessoa são ignoradas, como se não existissem.
+        const lidas = await Promise.all(
+          [...new Set(anteriores ?? [])].map((anterior) => dependencias.tarefas.ler(anterior)),
+        );
+        const compradas = compradasQueValem(
+          lidas
+            .filter((t) => t?.dono === pessoa.id)
+            .sort((a, b) => (a?.criadaEm ?? '').localeCompare(b?.criadaEm ?? ''))
+            .map((t) => t?.resposta?.compradas ?? []),
+          criadaEm,
+        );
         try {
           await dependencias.iniciarAgente({
             tarefaId: id,
             mensagem,
             ...(posicao && { posicao }),
             ...(historico && { historico }),
+            ...(compradas.length > 0 && { compradas }),
           });
         } catch {
           return erro(502, 'Não consegui iniciar o pedido. Tente de novo.');
@@ -137,7 +158,7 @@ export function criarApiDoBuyer(dependencias: DependenciasDaApi) {
           estado: tarefa.estado,
           criadaEm: tarefa.criadaEm,
           ...(tarefa.concluidaEm !== undefined && { concluidaEm: tarefa.concluidaEm }),
-          ...(tarefa.resposta !== undefined && { resposta: tarefa.resposta }),
+          ...(tarefa.resposta !== undefined && { resposta: semCompradas(tarefa.resposta) }),
         });
       }
 

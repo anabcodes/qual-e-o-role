@@ -149,7 +149,9 @@ describe('chat', () => {
       posicao: VOCE,
     });
     screen.getByText('Montando seu rolê');
-    await screen.findByText('Pergunta 1 de 2');
+    await screen.findByText('Com quem você vai?');
+    // Sem o contador "Pergunta 1 de 2" (M1.1): fica só a pergunta com as opções.
+    expect(screen.queryByText(/Pergunta \d de/)).toBeNull();
     expect(screen.queryByText('Nada foi comprado nesse pedido.')).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Com amigos' }));
@@ -161,6 +163,8 @@ describe('chat', () => {
         { papel: 'pessoa', texto: 'Quero um rolê ao ar livre' },
         { papel: 'agente', texto: 'Com quem você vai?\nOpções: Sozinha | Com amigos' },
       ],
+      // O id do pedido anterior, para a api reaproveitar o que ele comprou (M1.1).
+      anteriores: ['tarefa-1'],
     });
     expect(screen.getByRole('button', { name: 'Com amigos' }).getAttribute('aria-pressed')).toBe(
       'true',
@@ -215,6 +219,48 @@ describe('chat', () => {
     await screen.findByText('Separei 3 lugares perto de você.');
     expect(await screen.findByRole('region', { name: 'Mapa dos lugares' })).toBeDefined();
     expect(screen.queryByRole('group', { name: 'Ver como' })).toBeNull();
+  });
+
+  it('dado reaproveitado: uma linha, sem a previsão de novo e sem o bloco de compras', async () => {
+    abrir(
+      apiFalsa([
+        respostaVazia({
+          texto: 'O céu segue firme.',
+          reaproveitados: [
+            { oferta: 'clima', consultadoEm: '2026-12-14T13:05:00.000Z' },
+            { oferta: 'guia', lugar: 'Parque', consultadoEm: '2026-12-14T13:00:00.000Z' },
+            { oferta: 'ficha', consultadoEm: '2026-12-14T13:00:00.000Z' },
+          ],
+        }),
+      ]),
+    );
+    fireEvent.change(screen.getByLabelText('Sua mensagem'), { target: { value: 'agora mesmo' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar' }));
+    await screen.findByText('O céu segue firme.');
+    screen.getByText('Usei a previsão da resposta anterior, consultada às 9h05.');
+    screen.getByText('Usei o Guia de Parque da resposta anterior, consultado às 9h.');
+    screen.getByText('Usei a Ficha da resposta anterior, consultada às 9h.');
+    expect(screen.queryByText('Informações compradas neste pedido')).toBeNull();
+    expect(screen.queryByText('Pôr do sol')).toBeNull();
+  });
+
+  it('o texto do agente mostra **negrito** em negrito e nada vira HTML', async () => {
+    abrir(
+      apiFalsa([
+        respostaVazia({
+          texto: 'A **Praça do Pequena Flor** fica perto. <b>oi</b> **',
+          pergunta: { texto: 'Vai só **você**?', opcoes: ['Sim', 'Não'] },
+        }),
+      ]),
+    );
+    fireEvent.change(screen.getByLabelText('Sua mensagem'), { target: { value: 'parque' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar' }));
+    const negrito = await screen.findByText('Praça do Pequena Flor');
+    expect(negrito.tagName).toBe('STRONG');
+    expect(screen.getByText('você').tagName).toBe('STRONG');
+    // Um asterisco sem par e o HTML aparecem como texto.
+    screen.getByText(/<b>oi<\/b> \*\*/);
+    expect(document.querySelector('.texto-do-agente b')).toBeNull();
   });
 
   it('recusa fora do escopo com atalhos e sem compra', async () => {

@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react';
-import { dadoComprado, usdc } from '../formatos.js';
+import { dadoComprado, hora, usdc } from '../formatos.js';
 import type { ClimaECeu, Resposta } from '../tipos.js';
 import { CartaoDeLugar } from './CartaoDeLugar.js';
 import { Clima } from './Clima.js';
 import { Compras } from './Compras.js';
+import { TextoDoAgente } from './TextoDoAgente.js';
 import { IconeAlerta, IconeNuvem } from './Icones.js';
 
 /** Atalhos depois de uma recusa: convidam a voltar ao rolê (design, "Pedido fora do escopo"). */
@@ -13,13 +14,8 @@ export const ATALHOS_DA_RECUSA = [
   'Me surpreenda',
 ];
 
-/** Quantas perguntas o agente faz antes de recomendar (RF-05). */
-const PERGUNTAS_NO_MAXIMO = 2;
-
 interface PropsDaResposta {
   resposta: Resposta;
-  /** Quantas perguntas seguidas o agente já fez, contando esta. */
-  numeroDaPergunta: number;
   /** A opção que a pessoa escolheu, se já respondeu. */
   escolhida?: string | undefined;
   /** Só a última resposta aceita cliques nas opções. */
@@ -38,6 +34,20 @@ function vaiChover(resposta: Resposta): boolean {
     const lido = dadoComprado<ClimaECeu>(dado);
     return lido?.encontrado === true && lido.dados.chuva.vaiChover;
   });
+}
+
+type Reaproveitado = NonNullable<Resposta['reaproveitados']>[number];
+
+/** "Usei a previsão da resposta anterior, consultada às 10h05." (M1.1) */
+function textoDoReaproveitado(dado: Reaproveitado): string {
+  const quando = hora(dado.consultadoEm);
+  if (dado.oferta === 'clima') {
+    return `Usei a previsão da resposta anterior, consultada às ${quando}.`;
+  }
+  const nome = dado.oferta === 'guia' ? 'o Guia' : 'a Ficha';
+  const de = dado.lugar !== undefined ? ` de ${dado.lugar}` : '';
+  const consultado = dado.oferta === 'guia' ? 'consultado' : 'consultada';
+  return `Usei ${nome}${de} da resposta anterior, ${consultado} às ${quando}.`;
 }
 
 function Opcoes({
@@ -73,7 +83,6 @@ function Opcoes({
 
 export function RespostaDoAgente({
   resposta,
-  numeroDaPergunta,
   escolhida,
   ativa,
   aoResponder,
@@ -99,7 +108,9 @@ export function RespostaDoAgente({
   if (resposta.foraDoEscopo) {
     return (
       <div className="resposta">
-        <p className="texto-do-agente">{resposta.texto}</p>
+        <p className="texto-do-agente">
+          <TextoDoAgente texto={resposta.texto} />
+        </p>
         <Opcoes
           opcoes={ATALHOS_DA_RECUSA}
           escolhida={escolhida}
@@ -118,7 +129,11 @@ export function RespostaDoAgente({
   const houveCompra = resposta.compras.length > 0 || resposta.bloqueios.length > 0;
   return (
     <div className="resposta">
-      {textoSolto && <p className="texto-do-agente">{resposta.texto}</p>}
+      {textoSolto && (
+        <p className="texto-do-agente">
+          <TextoDoAgente texto={resposta.texto} />
+        </p>
+      )}
       {resposta.avisos.map((aviso) => (
         <div key={aviso} role="status" className="aviso">
           <IconeAlerta tamanho={18} espessura={2.2} />
@@ -127,13 +142,14 @@ export function RespostaDoAgente({
       ))}
       {pergunta && (
         <div className={deChuva ? 'pergunta pergunta-chuva' : 'pergunta'}>
-          <span className="pergunta-rotulo">
-            {deChuva && <IconeNuvem tamanho={18} />}
-            {numeroDaPergunta <= PERGUNTAS_NO_MAXIMO
-              ? `Pergunta ${String(numeroDaPergunta)} de ${String(PERGUNTAS_NO_MAXIMO)}`
-              : 'Pergunta'}
-          </span>
-          <p className="pergunta-texto">{pergunta.texto}</p>
+          {deChuva && (
+            <span className="pergunta-rotulo">
+              <IconeNuvem tamanho={18} />
+            </span>
+          )}
+          <p className="pergunta-texto">
+            <TextoDoAgente texto={pergunta.texto} />
+          </p>
           <Opcoes
             opcoes={pergunta.opcoes}
             escolhida={escolhida}
@@ -154,6 +170,11 @@ export function RespostaDoAgente({
           {...(precoDoClimaDaRegiao && { valor: usdc(precoDoClimaDaRegiao.valor) })}
         />
       )}
+      {(resposta.reaproveitados ?? []).map((dado) => (
+        <p key={`${dado.oferta}-${dado.lugar ?? ''}`} className="suave pequeno">
+          {textoDoReaproveitado(dado)}
+        </p>
+      ))}
       {mapa}
       {resposta.lugares.length > 0 && (
         <div className="cartoes">
