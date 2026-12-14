@@ -99,6 +99,12 @@ mais caro e mais rico, mas só existe para lugares conhecidos. O Clima e céu é
 | RF-35 | O frontend exige login. As rotas do backend que iniciam tarefas, configuram o teto ou acionam o buyer validam o token de acesso.                                  |
 | RF-36 | Sem token válido, essas rotas respondem `401`, sem criar tarefa nem iniciar compra.                                                                              |
 
+### Meus lugares
+
+| Id    | Requisito |
+| ----- | --------- |
+| RF-38 | A pessoa pode salvar um lugar pelo botão "Salvar" do cartão e ver os lugares salvos na tela "Meus lugares", no cabeçalho, com o nome, o tipo, o endereço, o link "Ver no Maps" e o botão "Remover" (M6). Os lugares ficam na conta, numa tabela do DynamoDB só da api do buyer, e aparecem em qualquer aparelho. O site manda só o id: nome, tipo, coordenada e endereço são lidos do arquivo da cidade. Cada pessoa guarda até 200 lugares; as rotas exigem login (`401` sem token) e uma pessoa nunca lê nem apaga os lugares de outra (`404`). O chat continua sem histórico. |
+
 ### Créditos
 
 | Id    | Requisito                                                                                                                                                                        |

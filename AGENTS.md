@@ -290,6 +290,8 @@ O que foi descoberto num passo e precisa ser feito em outro. Ao concluir um item
 
 | Onde | Pendência | Descoberta em |
 | --- | --- | --- |
+| Ana, design | Ajustar o design ao M6: botão de estrela "Meus lugares" no cabeçalho, ao lado das Opções avançadas; "Salvar" (estrela) ao lado do "Ver no Maps" no cartão, que vira "Salvo" em amarelo e tira da lista com outro toque; a tela "Meus lugares" (diálogo como o das Opções) com nome, tipo, endereço, "Ver no Maps" e "Remover", e o texto de lista vazia. No celular, quando aparece o "Lista / Mapa", o nome do app sai do cabeçalho e fica só a marca, para os botões caberem. Sem a foto do M5, que foi adiado. | M6 |
+| P11 | Depois do deploy do M6: salvar dois lugares, abrir Meus lugares em outro aparelho (ou navegador) com a mesma conta e ver os dois; remover um; com outra conta convidada, a lista vem vazia. | M6 |
 | Ana, design | Ajustar o design ao M4: o cartão ganha o endereço (abaixo do tipo e da distância) e o botão "Ver no Maps"; a gota selecionada no mapa ganha um balão com o nome, o endereço e o mesmo link. Sem "Como chegar", por decisão da Ana. No celular, tocar na gota mostra o balão e continua no mapa (antes, voltava para a lista). | M4 |
 | Ana, design | Ajustar o design ao M3: sai a tela "Ainda não chegamos aí" (`ForaRegiao`), que bloqueava o app fora de Campo Grande; no lugar, um aviso que não bloqueia no topo do chat ("O app ainda não cobre São Paulo. Por enquanto, só Campo Grande (MS). Toque em Mudar para escolher um ponto lá."). A pílula ganha textos novos: "Você está perto de **Praça das Araras**" (Campo Grande), "Você está em **Bela Vista, São Paulo**" (fora) e "Saindo de perto de **UFMS**" (local escolhido à mão). O "De onde você sai?" ganha o campo "Digite um lugar conhecido" com a lista de resultados, acima do ponto marcado. | M3 |
 | Ana, design | Ajustar o design ao M1.1: sai o contador "Pergunta N de 2" (fica a pergunta com as opções e, se for sobre chuva, o ícone), e um dado reaproveitado de um pedido anterior aparece numa linha ("Usei a previsão da resposta anterior, consultada às 10h05"), sem o bloco de compras; o texto do agente pode ter nomes de lugar em negrito. | M1.1 |
@@ -503,8 +505,8 @@ O `apps/web/public/config.json` com os valores da AWS fica só no computador da 
 | M2 · Design das melhorias | depois do código | — | a Ana atualiza o artefato com as telas de M3 a M6 |
 | M3 · Localização automática, busca e local lembrado | feito | PR #18, no ar | — |
 | M4 · Endereço e Google Maps no cartão | feito | `feat/m4-endereco-maps`, no ar | PR |
-| M5 · Foto real grátis no cartão | não começado | — | — |
-| M6 · Meus lugares | não começado | — | — |
+| M5 · Foto real grátis no cartão | adiado | — | a Ana decidiu (14/12/2026) deixar para depois |
+| M6 · Meus lugares | feito | `feat/m6-meus-lugares`, no ar | PR |
 
 ### M1 · Ajustes do prompt de compras
 
@@ -655,8 +657,10 @@ O `apps/web/public/config.json` com os valores da AWS fica só no computador da 
     coordenada, endereço e quando foi salvo;
   - rotas da API do buyer, com login: `GET /meus-lugares`, `PUT /meus-lugares/{lugarId}` (validado com zod) e
     `DELETE /meus-lugares/{lugarId}`, com um limite de itens por pessoa;
-  - botão "Salvar" no cartão e a tela "Meus lugares" no cabeçalho, com a foto do M5, os links do M4 e o botão de
-    remover.
+  - botão "Salvar" no cartão e a tela "Meus lugares" no cabeçalho, com o link do M4 e o botão de remover (sem a
+    foto, porque o M5 foi adiado);
+  - o site manda só o id do lugar: a api lê nome, tipo, coordenada e endereço no arquivo da cidade, para nenhum
+    dado vir do navegador (2.7). Limite de 200 lugares por pessoa.
 - **Regras do passo:** só a Lambda da API do buyer acessa a tabela; DynamoDB só com mocks ou o DynamoDB Local nos
   testes. Requisito novo: Meus lugares. Deploy: só a Ana.
 - **Pronto quando:** testes cobrem `401` sem token e o `404` ao tentar ler ou apagar o lugar de outra pessoa;

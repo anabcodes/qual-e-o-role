@@ -47,6 +47,13 @@ export function rotaLocal(
   if (metodo === 'GET' && tarefa?.[1] !== undefined) {
     return { routeKey: 'GET /tarefas/{id}', pathParameters: { id: decodeURIComponent(tarefa[1]) } };
   }
+  const salvo = /^\/meus-lugares\/([^/]+)$/.exec(caminho);
+  if ((metodo === 'PUT' || metodo === 'DELETE') && salvo?.[1] !== undefined) {
+    return {
+      routeKey: `${metodo} /meus-lugares/{lugarId}`,
+      pathParameters: { lugarId: decodeURIComponent(salvo[1]) },
+    };
+  }
   return { routeKey: `${metodo} ${caminho}` };
 }
 
@@ -81,7 +88,7 @@ export function servidorLocal(opcoes: {
 }) {
   const cors = {
     'access-control-allow-origin': opcoes.origem,
-    'access-control-allow-methods': 'GET,POST,PUT,OPTIONS',
+    'access-control-allow-methods': 'GET,POST,PUT,DELETE,OPTIONS',
     'access-control-allow-headers': 'authorization,content-type',
     'access-control-max-age': '600',
     vary: 'origin',

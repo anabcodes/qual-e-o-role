@@ -3,15 +3,17 @@ import type { ApiDoBuyer } from '../api.js';
 import { type Envio, useConversa } from '../conversa.js';
 import { type Geocodificar, geocodificador } from '../geocodificacao.js';
 import { useLocalizacao, useNomeDoLocal } from '../localizacao.js';
+import { ContextoMeusLugares, useMeusLugares } from '../meusLugares.js';
 import { useTelaLarga } from '../telaLarga.js';
 import type { Posicao, Resposta } from '../tipos.js';
-import { BotaoDeOpcoes, Localizacao, Logo } from './Cabecalho.js';
+import { BotaoDeMeusLugares, BotaoDeOpcoes, Localizacao, Logo } from './Cabecalho.js';
 import { CampoDeMensagem } from './CampoDeMensagem.js';
 import { Conversa } from './Conversa.js';
 import { AvisoForaDaRegiao } from './ForaRegiao.js';
 import { Inicio } from './Inicio.js';
 import type { PinoDoMapa } from './Mapa.js';
 import { Mapa } from './MapaSobDemanda.js';
+import { MeusLugares } from './MeusLugares.js';
 import { MudarLocal } from './MudarLocal.js';
 import { Opcoes } from './Opcoes.js';
 import { PedirLocal } from './PedirLocal.js';
@@ -56,6 +58,8 @@ export function Principal({
   const foraDaCobertura = local.estado.tipo === 'pronta' && !local.estado.coberta;
   const larga = useTelaLarga();
   const [opcoesAbertas, setOpcoesAbertas] = useState(false);
+  const [meusAbertos, setMeusAbertos] = useState(false);
+  const meus = useMeusLugares(api, aoSair);
   const [mudandoLocal, setMudandoLocal] = useState(false);
   const [verMapa, setVerMapa] = useState(false);
   const [escolhido, setEscolhido] = useState<string>();
@@ -120,6 +124,9 @@ export function Principal({
   const fecharOpcoes = useCallback(() => {
     setOpcoesAbertas(false);
   }, []);
+  const fecharMeus = useCallback(() => {
+    setMeusAbertos(false);
+  }, []);
 
   const marcar = (ponto: Posicao) => {
     local.definir(ponto, 'mapa');
@@ -161,10 +168,51 @@ export function Principal({
   );
 
   return (
-    <div className={mapaAoLado ? 'app app-com-mapa' : 'app'}>
-      <header className="cabecalho">
-        <Logo />
-        <div className="cabecalho-meio so-largo">
+    <ContextoMeusLugares.Provider value={meus}>
+      <div className={mapaAoLado ? 'app app-com-mapa' : 'app'}>
+        <header className="cabecalho">
+          <Logo />
+          <div className="cabecalho-meio so-largo">
+            <Localizacao
+              estado={local.estado}
+              local={nomeDoLocal}
+              aoMudar={() => {
+                setMudandoLocal(true);
+              }}
+            />
+          </div>
+          <div className="cabecalho-acoes">
+            {!larga && pinos.length > 0 && (
+              <div role="group" aria-label="Ver como" className="alternar">
+                <button
+                  type="button"
+                  aria-pressed={!verMapa}
+                  onClick={() => {
+                    setVerMapa(false);
+                  }}
+                >
+                  Lista
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={verMapa}
+                  onClick={() => {
+                    setVerMapa(true);
+                  }}
+                >
+                  Mapa
+                </button>
+              </div>
+            )}
+            <BotaoDeMeusLugares
+              aoAbrir={() => {
+                setMeusAbertos(true);
+              }}
+            />
+            <BotaoDeOpcoes aoAbrir={abrirOpcoes} />
+          </div>
+        </header>
+        <div className="local-estreito so-estreito">
           <Localizacao
             estado={local.estado}
             local={nomeDoLocal}
@@ -173,97 +221,70 @@ export function Principal({
             }}
           />
         </div>
-        <div className="cabecalho-acoes">
-          {!larga && pinos.length > 0 && (
-            <div role="group" aria-label="Ver como" className="alternar">
-              <button
-                type="button"
-                aria-pressed={!verMapa}
-                onClick={() => {
-                  setVerMapa(false);
-                }}
-              >
-                Lista
-              </button>
-              <button
-                type="button"
-                aria-pressed={verMapa}
-                onClick={() => {
-                  setVerMapa(true);
-                }}
-              >
-                Mapa
-              </button>
+
+        {!larga && verMapa && pinos.length > 0 ? (
+          <main className="principal">{mapa('mapa-cheio-estreito')}</main>
+        ) : (
+          <main className={temConversa ? 'principal' : 'principal principal-inicio'}>
+            <div className="coluna">
+              {foraDaCobertura && <AvisoForaDaRegiao cidade={nomeDoLocal.cidade} />}
+              {/* Erro ao salvar ou remover; o erro ao abrir a lista aparece só em Meus lugares. */}
+              {meus.erro !== undefined && meus.lugares !== undefined && !meusAbertos && (
+                <p role="alert" className="aviso">
+                  {meus.erro}
+                </p>
+              )}
+              {!temConversa && !semPosicao && <Inicio aoEscolher={enviar} />}
+              {(temConversa || semPosicao) && (
+                <Conversa
+                  falas={conversa.falas}
+                  esperando={conversa.esperando}
+                  aoResponder={(texto) => {
+                    enviar(texto);
+                  }}
+                  aoReenviar={reenviar}
+                  aoAjustarTeto={abrirOpcoes}
+                  selecionado={selecionado}
+                  aoSelecionar={selecionar}
+                  {...(!larga && { mapaDaResposta: () => mapa('mapa-na-resposta') })}
+                  antes={
+                    semPosicao ? (
+                      <PedirLocal
+                        aoEscolher={(nome) => {
+                          enviar(nome);
+                        }}
+                        aoMarcarNoMapa={() => {
+                          setMudandoLocal(true);
+                        }}
+                      />
+                    ) : undefined
+                  }
+                />
+              )}
             </div>
-          )}
-          <BotaoDeOpcoes aoAbrir={abrirOpcoes} />
-        </div>
-      </header>
-      <div className="local-estreito so-estreito">
-        <Localizacao
-          estado={local.estado}
-          local={nomeDoLocal}
-          aoMudar={() => {
-            setMudandoLocal(true);
-          }}
-        />
-      </div>
+            {mapaAoLado && <aside className="lado">{mapa('mapa-ao-lado')}</aside>}
+          </main>
+        )}
 
-      {!larga && verMapa && pinos.length > 0 ? (
-        <main className="principal">{mapa('mapa-cheio-estreito')}</main>
-      ) : (
-        <main className={temConversa ? 'principal' : 'principal principal-inicio'}>
+        <footer className="rodape">
           <div className="coluna">
-            {foraDaCobertura && <AvisoForaDaRegiao cidade={nomeDoLocal.cidade} />}
-            {!temConversa && !semPosicao && <Inicio aoEscolher={enviar} />}
-            {(temConversa || semPosicao) && (
-              <Conversa
-                falas={conversa.falas}
-                esperando={conversa.esperando}
-                aoResponder={(texto) => {
-                  enviar(texto);
-                }}
-                aoReenviar={reenviar}
-                aoAjustarTeto={abrirOpcoes}
-                selecionado={selecionado}
-                aoSelecionar={selecionar}
-                {...(!larga && { mapaDaResposta: () => mapa('mapa-na-resposta') })}
-                antes={
-                  semPosicao ? (
-                    <PedirLocal
-                      aoEscolher={(nome) => {
-                        enviar(nome);
-                      }}
-                      aoMarcarNoMapa={() => {
-                        setMudandoLocal(true);
-                      }}
-                    />
-                  ) : undefined
-                }
-              />
-            )}
+            <CampoDeMensagem
+              aoEnviar={(texto) => {
+                enviar(texto);
+              }}
+              desativado={conversa.esperando}
+              {...(semPosicao
+                ? { placeholder: 'Um lugar conhecido', rotulo: 'Lugar de saída' }
+                : temConversa
+                  ? { placeholder: 'Responda ou peça outra coisa' }
+                  : { placeholder: 'Ex.: um lugar tranquilo pra tomar tereré com os amigos' })}
+            />
           </div>
-          {mapaAoLado && <aside className="lado">{mapa('mapa-ao-lado')}</aside>}
-        </main>
-      )}
+        </footer>
 
-      <footer className="rodape">
-        <div className="coluna">
-          <CampoDeMensagem
-            aoEnviar={(texto) => {
-              enviar(texto);
-            }}
-            desativado={conversa.esperando}
-            {...(semPosicao
-              ? { placeholder: 'Um lugar conhecido', rotulo: 'Lugar de saída' }
-              : temConversa
-                ? { placeholder: 'Responda ou peça outra coisa' }
-                : { placeholder: 'Ex.: um lugar tranquilo pra tomar tereré com os amigos' })}
-          />
-        </div>
-      </footer>
-
-      {opcoesAbertas && <Opcoes api={api} aoFechar={fecharOpcoes} aoSair={aoSair} />}
-    </div>
+        {opcoesAbertas && <Opcoes api={api} aoFechar={fecharOpcoes} aoSair={aoSair} />}
+        {meusAbertos && <MeusLugares meus={meus} aoFechar={fecharMeus} />}
+      </div>
+    </ContextoMeusLugares.Provider>
   );
 }

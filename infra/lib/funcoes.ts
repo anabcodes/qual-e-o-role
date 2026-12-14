@@ -104,9 +104,12 @@ export class Funcoes extends Construct {
         FUNCAO_AGENTE: this.buyerAgente.functionName,
         CHAVE_CARTEIRA_ID: carteira.chave.keyId,
         BUCKET_CIDADES: dados.cidades.bucketName,
+        TABELA_MEUS_LUGARES: dados.meusLugares.tableName,
       },
     });
     dados.tarefas.grantReadWriteData(this.buyerApi);
+    // Meus lugares (M6): só a api do buyer lê e grava a tabela.
+    dados.meusLugares.grantReadWriteData(this.buyerApi);
     // Os arquivos de cidade, para dar nome à posição e procurar lugares pelo nome (M3).
     dados.cidades.grantRead(this.buyerApi);
     dados.orcamento.grantReadWriteData(this.buyerApi);

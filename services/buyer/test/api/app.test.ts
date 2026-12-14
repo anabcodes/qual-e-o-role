@@ -5,6 +5,7 @@ import { TarefasEmMemoria } from '../../src/agente/tarefas.js';
 import { criarApiDoBuyer, type EventoHttp, PRAZO_DA_TAREFA_MS } from '../../src/api/app.js';
 import { autenticacao } from '../../src/api/autenticacao.js';
 import { OrcamentoEmMemoria } from '../../src/carteira/orcamento.js';
+import { LugaresSalvosEmMemoria } from '../../src/lugares/salvos.js';
 import { CIDADE, PARQUE, PERTO_DO_PARQUE } from '../agente/ajuda.js';
 import { cognitoFalso } from './cognito-falso.js';
 
@@ -13,8 +14,11 @@ const BIA = 'sub-bia';
 const CARTEIRA = '0x1111111111111111111111111111111111111111';
 const INICIO = new Date('2026-12-14T20:00:00Z');
 
-function montar(opcoes: { agenteFalha?: boolean; carteiraFalha?: boolean } = {}) {
+function montar(
+  opcoes: { agenteFalha?: boolean; carteiraFalha?: boolean; limiteDeLugares?: number } = {},
+) {
   const cognito = cognitoFalso();
+  const salvos = new LugaresSalvosEmMemoria(opcoes.limiteDeLugares);
   const tarefas = new TarefasEmMemoria();
   const orcamento = new OrcamentoEmMemoria();
   const eventosDoAgente: PedidoDaTarefa[] = [];
@@ -33,6 +37,7 @@ function montar(opcoes: { agenteFalha?: boolean; carteiraFalha?: boolean } = {})
     enderecoDaCarteira: () =>
       opcoes.carteiraFalha ? Promise.reject(new Error('KMS')) : Promise.resolve(CARTEIRA),
     cidades: () => Promise.resolve([CIDADE]),
+    salvos,
     agora: () => agora,
     novoId: () => `tarefa-${String(++ids).padStart(4, '0')}`,
   });
@@ -42,6 +47,7 @@ function montar(opcoes: { agenteFalha?: boolean; carteiraFalha?: boolean } = {})
       token?: string;
       corpo?: unknown;
       id?: string;
+      lugarId?: string;
       base64?: boolean;
       consulta?: Record<string, string>;
     } = {},
@@ -55,6 +61,9 @@ function montar(opcoes: { agenteFalha?: boolean; carteiraFalha?: boolean } = {})
           ? {}
           : { authorization: `Bearer ${opcoesDoPedido.token}` },
       ...(opcoesDoPedido.id !== undefined && { pathParameters: { id: opcoesDoPedido.id } }),
+      ...(opcoesDoPedido.lugarId !== undefined && {
+        pathParameters: { lugarId: opcoesDoPedido.lugarId },
+      }),
       ...(opcoesDoPedido.consulta && { queryStringParameters: opcoesDoPedido.consulta }),
       ...(corpo !== undefined && {
         body: opcoesDoPedido.base64 ? Buffer.from(corpo).toString('base64') : corpo,
@@ -67,6 +76,7 @@ function montar(opcoes: { agenteFalha?: boolean; carteiraFalha?: boolean } = {})
     cognito,
     tarefas,
     orcamento,
+    salvos,
     iniciarAgente,
     eventosDoAgente,
     chamar,
@@ -89,14 +99,18 @@ describe('sem token válido: 401 e nada é criado (RF-36)', () => {
     'PUT /config/teto',
     'GET /lugares/perto',
     'GET /lugares/localizar',
+    'GET /meus-lugares',
+    'PUT /meus-lugares/{lugarId}',
+    'DELETE /meus-lugares/{lugarId}',
   ];
 
   it.each(ROTAS)('%s sem token', async (rota) => {
-    const { chamar, tarefas, orcamento, iniciarAgente } = montar();
+    const { chamar, tarefas, orcamento, salvos, iniciarAgente } = montar();
     const resposta = await chamar(rota, { corpo: PEDIDO, id: 'tarefa-0001' });
 
     expect(resposta.statusCode).toBe(401);
     expect(tarefas.tarefas.size).toBe(0);
+    expect(salvos.itens.size).toBe(0);
     expect(await orcamento.saldo('tarefa-0001')).toBeUndefined();
     expect(await orcamento.tetoConfigurado()).toBe(50_000);
     expect(iniciarAgente).not.toHaveBeenCalled();
@@ -333,6 +347,91 @@ describe('memória das compras na conversa (M1.1)', () => {
       id: 'tarefa-0001',
     });
     expect(resposta.json.resposta).toEqual({ texto: 'Pronto' });
+  });
+});
+
+describe('Meus lugares (M6)', () => {
+  const outro = () => {
+    const lugar = CIDADE.lugares.find((l) => l.id !== PARQUE);
+    if (!lugar) throw new Error('Sem outro lugar no recorte.');
+    return lugar;
+  };
+
+  it('salva com os dados do arquivo da cidade, lista do mais novo e remove', async () => {
+    const { chamar, cognito, avancar } = montar();
+    const token = cognito.token(ANA);
+    expect((await chamar('GET /meus-lugares', { token })).json).toEqual({ lugares: [] });
+
+    const salvo = await chamar('PUT /meus-lugares/{lugarId}', { token, lugarId: PARQUE });
+    expect(salvo.statusCode).toBe(200);
+    const parque = CIDADE.lugares.find((l) => l.id === PARQUE);
+    expect(salvo.json.lugar).toMatchObject({
+      id: PARQUE,
+      nome: parque?.nome,
+      tipo: 'Parque',
+      lat: parque?.lat,
+      lon: parque?.lon,
+      salvoEm: INICIO.toISOString(),
+    });
+    avancar(60_000);
+    await chamar('PUT /meus-lugares/{lugarId}', { token, lugarId: outro().id });
+    // Salvar de novo o mesmo lugar não duplica.
+    await chamar('PUT /meus-lugares/{lugarId}', { token, lugarId: PARQUE });
+    const lista = await chamar('GET /meus-lugares', { token });
+    expect((lista.json.lugares as { id: string }[]).map((l) => l.id)).toEqual([PARQUE, outro().id]);
+
+    const removido = await chamar('DELETE /meus-lugares/{lugarId}', { token, lugarId: PARQUE });
+    expect(removido.json).toEqual({ removido: PARQUE });
+    const depois = await chamar('GET /meus-lugares', { token });
+    expect((depois.json.lugares as { id: string }[]).map((l) => l.id)).toEqual([outro().id]);
+  });
+
+  it('não lê nem apaga o lugar de outra pessoa: 404, e o lugar continua lá', async () => {
+    const { chamar, cognito, salvos } = montar();
+    await chamar('PUT /meus-lugares/{lugarId}', { token: cognito.token(BIA), lugarId: PARQUE });
+
+    const lista = await chamar('GET /meus-lugares', { token: cognito.token(ANA) });
+    expect(lista.json).toEqual({ lugares: [] });
+    const apagar = await chamar('DELETE /meus-lugares/{lugarId}', {
+      token: cognito.token(ANA),
+      lugarId: PARQUE,
+    });
+    expect(apagar.statusCode).toBe(404);
+    expect(await salvos.listar(BIA)).toHaveLength(1);
+  });
+
+  it('recusa um lugar que não está no arquivo da cidade ou um id estranho', async () => {
+    const { chamar, cognito, salvos } = montar();
+    const token = cognito.token(ANA);
+    for (const lugarId of ['nao-existe', '../tarefas', 'x'.repeat(65)]) {
+      const resposta = await chamar('PUT /meus-lugares/{lugarId}', { token, lugarId });
+      expect(resposta.statusCode).toBe(404);
+    }
+    expect((await chamar('PUT /meus-lugares/{lugarId}', { token })).statusCode).toBe(404);
+    expect((await chamar('DELETE /meus-lugares/{lugarId}', { token })).statusCode).toBe(404);
+    expect(salvos.itens.size).toBe(0);
+  });
+
+  it('não aceita dados do lugar vindos do navegador', async () => {
+    const { chamar, cognito, salvos } = montar();
+    const resposta = await chamar('PUT /meus-lugares/{lugarId}', {
+      token: cognito.token(ANA),
+      lugarId: PARQUE,
+      corpo: { nome: 'Nome inventado' },
+    });
+    expect(resposta.statusCode).toBe(400);
+    expect(salvos.itens.size).toBe(0);
+  });
+
+  it('para no limite por pessoa, mas deixa salvar de novo um que já está lá', async () => {
+    const { chamar, cognito } = montar({ limiteDeLugares: 1 });
+    const token = cognito.token(ANA);
+    await chamar('PUT /meus-lugares/{lugarId}', { token, lugarId: PARQUE });
+    const cheio = await chamar('PUT /meus-lugares/{lugarId}', { token, lugarId: outro().id });
+    expect(cheio.statusCode).toBe(409);
+    expect(cheio.json.erro).toMatch(/Remova algum/);
+    const deNovo = await chamar('PUT /meus-lugares/{lugarId}', { token, lugarId: PARQUE });
+    expect(deNovo.statusCode).toBe(200);
   });
 });
 

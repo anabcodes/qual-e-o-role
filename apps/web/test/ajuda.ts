@@ -1,7 +1,7 @@
 import { vi } from 'vitest';
 import type { ApiDoBuyer, LugarAchado, LugarPerto } from '../src/api.js';
 import type { Autenticacao } from '../src/autenticacao.js';
-import type { ConfigDoBuyer, Resposta, Tarefa } from '../src/tipos.js';
+import type { ConfigDoBuyer, LugarSalvo, Resposta, Tarefa } from '../src/tipos.js';
 
 /** Dentro de Campo Grande (perto do Parque das Nações Indígenas). */
 export const VOCE = { lat: -20.4622, lon: -54.5555 };
@@ -203,6 +203,9 @@ export const PERGUNTA = respostaVazia({
 export function apiFalsa(respostas: (Resposta | Partial<Tarefa>)[] = []) {
   const fila = [...respostas];
   const tarefas = new Map<string, Tarefa>();
+  // Meus lugares (M6): como a api de verdade, salva pelo id com os dados do lugar das respostas.
+  let salvos: LugarSalvo[] = [];
+  const conhecidos = respostas.flatMap((r) => ('lugares' in r ? r.lugares : []));
   let numero = 0;
   let teto = '0.05';
   const api = {
@@ -234,6 +237,26 @@ export function apiFalsa(respostas: (Resposta | Partial<Tarefa>)[] = []) {
     }),
     lugarPerto: vi.fn<ApiDoBuyer['lugarPerto']>(() => Promise.resolve<LugarPerto | null>(null)),
     localizar: vi.fn<ApiDoBuyer['localizar']>(() => Promise.resolve<LugarAchado[]>([])),
+    meusLugares: vi.fn<ApiDoBuyer['meusLugares']>(() => Promise.resolve([...salvos])),
+    salvarLugar: vi.fn<ApiDoBuyer['salvarLugar']>((id) => {
+      const lugar = conhecidos.find((l) => l.id === id);
+      if (!lugar) return Promise.reject(new Error('Lugar não encontrado.'));
+      const salvo: LugarSalvo = {
+        id,
+        nome: lugar.nome,
+        tipo: lugar.nomeDoTipo,
+        lat: lugar.lat,
+        lon: lugar.lon,
+        ...(lugar.endereco !== undefined && { endereco: lugar.endereco }),
+        salvoEm: '2026-12-14T20:00:00.000Z',
+      };
+      salvos = [salvo, ...salvos.filter((l) => l.id !== id)];
+      return Promise.resolve(salvo);
+    }),
+    removerLugar: vi.fn<ApiDoBuyer['removerLugar']>((id) => {
+      salvos = salvos.filter((l) => l.id !== id);
+      return Promise.resolve();
+    }),
   } satisfies ApiDoBuyer;
   return api;
 }

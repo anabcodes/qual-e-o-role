@@ -61,9 +61,9 @@ describe('stack Qual é o rolê?', () => {
     expect(comSign[0]?.politica).toMatch(/RolePagamento/);
   });
 
-  it('tabelas de tarefas, orçamento e cache, com TTL onde expira', () => {
+  it('tabelas de tarefas, orçamento, cache e Meus lugares, com TTL onde expira', () => {
     const t = template();
-    t.resourceCountIs('AWS::DynamoDB::Table', 3);
+    t.resourceCountIs('AWS::DynamoDB::Table', 4);
     t.resourcePropertiesCountIs(
       'AWS::DynamoDB::Table',
       { TimeToLiveSpecification: { AttributeName: 'expiraEm', Enabled: true } },
@@ -154,6 +154,9 @@ describe('stack Qual é o rolê?', () => {
       'PUT /config/teto',
       'GET /lugares/perto',
       'GET /lugares/localizar',
+      'GET /meus-lugares',
+      'PUT /meus-lugares/{lugarId}',
+      'DELETE /meus-lugares/{lugarId}',
     ]) {
       expect(porChave.find((r) => r.chave === chave)?.tipo).toBe('JWT');
     }
@@ -180,6 +183,26 @@ describe('stack Qual é o rolê?', () => {
           FUNCAO_AGENTE: Match.anyValue(),
           BUCKET_CIDADES: Match.anyValue(),
         }),
+      },
+    });
+  });
+
+  it('só a api do buyer lê e grava Meus lugares, que não some num destroy (M6)', () => {
+    const t = template();
+    const tabelas = Object.entries(t.findResources('AWS::DynamoDB::Table')).filter(([id]) =>
+      id.startsWith('DadosMeusLugares'),
+    );
+    expect(tabelas).toHaveLength(1);
+    const [id, tabela] = tabelas[0] ?? [];
+    expect(tabela).toMatchObject({ DeletionPolicy: 'Retain' });
+    const comAcesso = declaracoesIam(t).filter(({ declaracao }) =>
+      JSON.stringify(declaracao.Resource).includes(String(id)),
+    );
+    expect(comAcesso.length).toBeGreaterThan(0);
+    for (const { politica } of comAcesso) expect(politica).toMatch(/^FuncoesBuyerApi/);
+    t.hasResourceProperties('AWS::Lambda::Function', {
+      Environment: {
+        Variables: Match.objectLike({ TABELA_MEUS_LUGARES: { Ref: id } }),
       },
     });
   });

@@ -1,5 +1,5 @@
 import type { EstadoDaLocalizacao, NomeDoLocal } from '../localizacao.js';
-import { IconeAjustes, IconeLocal, IconeSemLocal } from './Icones.js';
+import { IconeAjustes, IconeEstrela, IconeLocal, IconeSemLocal } from './Icones.js';
 
 export function Logo() {
   return (
@@ -60,6 +60,15 @@ export function Localizacao({
       <span className="local-mudar">
         Mudar<span className="so-largo"> localização</span>
       </span>
+    </button>
+  );
+}
+
+/** Abre "Meus lugares" (M6). */
+export function BotaoDeMeusLugares({ aoAbrir }: { aoAbrir: () => void }) {
+  return (
+    <button type="button" className="botao-redondo" aria-label="Meus lugares" onClick={aoAbrir}>
+      <IconeEstrela />
     </button>
   );
 }

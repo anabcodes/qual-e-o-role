@@ -31,6 +31,15 @@ describe('servidor local', () => {
       pathParameters: { id: 'abc-1' },
     });
     expect(rotaLocal('POST', '/tarefas')).toEqual({ routeKey: 'POST /tarefas' });
+    expect(rotaLocal('PUT', '/meus-lugares/abc-1')).toEqual({
+      routeKey: 'PUT /meus-lugares/{lugarId}',
+      pathParameters: { lugarId: 'abc-1' },
+    });
+    expect(rotaLocal('DELETE', '/meus-lugares/abc-1')).toEqual({
+      routeKey: 'DELETE /meus-lugares/{lugarId}',
+      pathParameters: { lugarId: 'abc-1' },
+    });
+    expect(rotaLocal('GET', '/meus-lugares')).toEqual({ routeKey: 'GET /meus-lugares' });
     expect(rotaLocal('GET', '/lugares/perto?lat=1&lon=2')).toEqual({
       routeKey: 'GET /lugares/perto',
     });

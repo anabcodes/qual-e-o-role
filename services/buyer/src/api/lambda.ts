@@ -6,6 +6,7 @@ import { TarefasDynamo } from '../agente/tarefas.js';
 import { carteiraKms } from '../carteira/kms.js';
 import { OrcamentoDynamo } from '../carteira/orcamento.js';
 import { cidadesDoBucket } from '../lugares/bucket.js';
+import { LugaresSalvosDynamo } from '../lugares/salvos.js';
 import {
   criarApiDoBuyer,
   type DependenciasDaApi,
@@ -22,6 +23,7 @@ export interface ConfigApi {
   userPoolId: string;
   clienteWebId: string;
   bucketCidades: string;
+  tabelaMeusLugares: string;
 }
 
 const VARIAVEIS = {
@@ -32,6 +34,7 @@ const VARIAVEIS = {
   userPoolId: 'USER_POOL_ID',
   clienteWebId: 'CLIENTE_WEB_ID',
   bucketCidades: 'BUCKET_CIDADES',
+  tabelaMeusLugares: 'TABELA_MEUS_LUGARES',
 } as const satisfies Record<keyof ConfigApi, string>;
 
 /** Configuração da api do buyer, só do ambiente (CDK). */
@@ -86,6 +89,7 @@ export function dependenciasDaAws(config: ConfigApi): DependenciasDaApi {
     iniciarAgente: iniciarPelaLambda(new LambdaClient({}), config.funcaoAgente),
     enderecoDaCarteira: enderecoPeloKms(new KMSClient({}), config.chaveCarteiraId),
     cidades: cidadesDoBucket(new S3Client({}), config.bucketCidades),
+    salvos: new LugaresSalvosDynamo(config.tabelaMeusLugares),
   };
 }
 

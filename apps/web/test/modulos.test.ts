@@ -136,6 +136,39 @@ describe('cliente da api', () => {
     await api.definirTeto('0.03');
   });
 
+  it('lista, salva e remove Meus lugares pelo id, sem mandar dados do lugar (M6)', async () => {
+    const LUGAR = { id: 'a b', nome: 'X', tipo: 'Museu', lat: 1, lon: 2, salvoEm: 'agora' };
+    const buscar = vi.fn<(url: URL, init?: RequestInit) => Promise<Response>>((_url, init) =>
+      Promise.resolve(
+        json(
+          200,
+          init?.method === 'GET'
+            ? { lugares: [LUGAR] }
+            : init?.method === 'PUT'
+              ? { lugar: LUGAR }
+              : { removido: 'a b' },
+        ),
+      ),
+    );
+    const api = criarApi(
+      'http://api',
+      () => Promise.resolve('tok'),
+      buscar as unknown as typeof fetch,
+    );
+    await expect(api.meusLugares()).resolves.toEqual([LUGAR]);
+    await expect(api.salvarLugar('a b')).resolves.toEqual(LUGAR);
+    await api.removerLugar('a b');
+    const chamadas = buscar.mock.calls.map(
+      ([url, init]) => `${String(init?.method)} ${String(url)}`,
+    );
+    expect(chamadas).toEqual([
+      'GET http://api/meus-lugares',
+      'PUT http://api/meus-lugares/a%20b',
+      'DELETE http://api/meus-lugares/a%20b',
+    ]);
+    expect(buscar.mock.calls[1]?.[1]?.body).toBeUndefined();
+  });
+
   it('separa erro da api de falta de conexão', async () => {
     const comErro = criarApi(
       'http://api',

@@ -223,3 +223,13 @@ export function lugarMaisPerto(
   }
   return melhor && paraResultado(melhor.lugar, melhor.tipo, melhor.distancia);
 }
+
+/** Um lugar pelo id, em qualquer cidade coberta (M6: salvar em Meus lugares). */
+export function lugarPorId(cidades: readonly Cidade[], id: string): Resultado | undefined {
+  for (const cidade of cidades) {
+    const lugar = cidade.lugares.find((l) => l.id === id);
+    const tipo = lugar && tipoPorId(lugar.tipo);
+    if (lugar && tipo) return paraResultado(lugar, tipo, 0);
+  }
+  return undefined;
+}

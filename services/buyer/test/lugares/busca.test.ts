@@ -6,6 +6,7 @@ import {
   buscarLugares,
   localizarPorNome,
   lugarMaisPerto,
+  lugarPorId,
   meSurpreenda,
   periodoDe,
   RAIO_POR_MODO,
@@ -131,6 +132,20 @@ describe('lugarMaisPerto (M3)', () => {
   it('sem lugar no raio, não dá nome', () => {
     expect(lugarMaisPerto(cidade, PARQUE, 0)).toBeUndefined();
     expect(lugarMaisPerto(cidade, { lat: 0, lon: 0 })).toBeUndefined();
+  });
+});
+
+describe('lugarPorId (M6)', () => {
+  it('acha o lugar pelo id em qualquer cidade, e nada para um id desconhecido', () => {
+    const museu = cidade.lugares.find((l) => l.nome === 'Museu das Culturas Dom Bosco');
+    if (!museu) throw new Error('Sem o museu no recorte.');
+    expect(lugarPorId([cidade], museu.id)).toMatchObject({
+      id: museu.id,
+      nomeDoTipo: 'Museu',
+      endereco: 'Pq. das Nações Indígenas',
+    });
+    expect(lugarPorId([cidade], 'nao-existe')).toBeUndefined();
+    expect(lugarPorId([], museu.id)).toBeUndefined();
   });
 });
 
