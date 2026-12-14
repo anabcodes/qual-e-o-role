@@ -485,7 +485,7 @@ O `apps/web/public/config.json` com os valores da AWS fica só no computador da 
 
 | Passo | Estado | Onde está | O que falta |
 | --- | --- | --- | --- |
-| M1 · Ajustes do prompt de compras | não começado | — | — |
+| M1 · Ajustes do prompt de compras | em andamento | `fix/prompt-compras` | revisão da Ana, PR e deploy (só a Ana) |
 | M2 · Design das melhorias | não começado | — | — |
 | M3 · Localização automática, busca e local lembrado | não começado | — | — |
 | M4 · Endereço e Google Maps no cartão | não começado | — | — |
