@@ -1,0 +1,101 @@
+import { KMSClient } from '@aws-sdk/client-kms';
+import { InvokeCommand, LambdaClient } from '@aws-sdk/client-lambda';
+import type { PedidoDaTarefa } from '../agente/tarefa.js';
+import { TarefasDynamo } from '../agente/tarefas.js';
+import { carteiraKms } from '../carteira/kms.js';
+import { OrcamentoDynamo } from '../carteira/orcamento.js';
+import {
+  criarApiDoBuyer,
+  type DependenciasDaApi,
+  type EventoHttp,
+  type RespostaHttp,
+} from './app.js';
+import { autenticacao, verificadorCognito } from './autenticacao.js';
+
+export interface ConfigApi {
+  tabelaTarefas: string;
+  tabelaOrcamento: string;
+  funcaoAgente: string;
+  chaveCarteiraId: string;
+  userPoolId: string;
+  clienteWebId: string;
+}
+
+const VARIAVEIS = {
+  tabelaTarefas: 'TABELA_TAREFAS',
+  tabelaOrcamento: 'TABELA_ORCAMENTO',
+  funcaoAgente: 'FUNCAO_AGENTE',
+  chaveCarteiraId: 'CHAVE_CARTEIRA_ID',
+  userPoolId: 'USER_POOL_ID',
+  clienteWebId: 'CLIENTE_WEB_ID',
+} as const satisfies Record<keyof ConfigApi, string>;
+
+/** Configuração da api do buyer, só do ambiente (CDK). */
+export function lerConfigApi(env: Record<string, string | undefined>): ConfigApi {
+  const config = {} as ConfigApi;
+  for (const [campo, variavel] of Object.entries(VARIAVEIS) as [keyof ConfigApi, string][]) {
+    const valor = env[variavel]?.trim() ?? '';
+    if (valor === '') throw new Error(`${variavel} não configurada.`);
+    config[campo] = valor;
+  }
+  return config;
+}
+
+/** Dispara a Lambda do agente sem esperar (`Event`): a tarefa é assíncrona (RNF-02). */
+export function iniciarPelaLambda(
+  lambda: LambdaClient,
+  funcao: string,
+): (evento: PedidoDaTarefa) => Promise<void> {
+  return async (evento) => {
+    const resposta = await lambda.send(
+      new InvokeCommand({
+        FunctionName: funcao,
+        InvocationType: 'Event',
+        Payload: new TextEncoder().encode(JSON.stringify(evento)),
+      }),
+    );
+    if (resposta.StatusCode !== 202) {
+      throw new Error(`O agente não aceitou a tarefa (${String(resposta.StatusCode)}).`);
+    }
+  };
+}
+
+/** O endereço da carteira, pela chave pública no KMS (só `kms:GetPublicKey`), uma vez por instância. */
+export function enderecoPeloKms(kms: KMSClient, chaveId: string): () => Promise<string> {
+  let endereco: Promise<string> | undefined;
+  return () => {
+    endereco ??= carteiraKms(kms, chaveId)
+      .then((carteira) => carteira.address)
+      .catch((erro: unknown) => {
+        endereco = undefined;
+        throw erro;
+      });
+    return endereco;
+  };
+}
+
+export function dependenciasDaAws(config: ConfigApi): DependenciasDaApi {
+  return {
+    autenticar: autenticacao(verificadorCognito(config.userPoolId, config.clienteWebId)),
+    tarefas: new TarefasDynamo(config.tabelaTarefas),
+    orcamento: new OrcamentoDynamo(config.tabelaOrcamento),
+    iniciarAgente: iniciarPelaLambda(new LambdaClient({}), config.funcaoAgente),
+    enderecoDaCarteira: enderecoPeloKms(new KMSClient({}), config.chaveCarteiraId),
+  };
+}
+
+let instancia: ((evento: EventoHttp) => Promise<RespostaHttp>) | undefined;
+
+/** Lambda da api do buyer, atrás do API Gateway com o autorizador do Cognito. */
+export async function api(evento: EventoHttp): Promise<RespostaHttp> {
+  instancia ??= criarApiDoBuyer(dependenciasDaAws(lerConfigApi(process.env)));
+  try {
+    return await instancia(evento);
+  } catch {
+    return {
+      statusCode: 500,
+      headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+      body: JSON.stringify({ erro: 'Erro interno. Tente de novo.' }),
+    };
+  }
+}

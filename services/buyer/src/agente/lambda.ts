@@ -8,19 +8,13 @@ import { lerCidade, nomeDoArquivo } from '../lugares/arquivo.js';
 import { type Cidade, CIDADES } from '../lugares/cidade.js';
 import { type ConfigAgente, lerConfigAgente } from './config.js';
 import { type DependenciasDoAgente, executarTarefa, type PedidoDaTarefa } from './tarefa.js';
+import { ESQUEMA_DO_PEDIDO, ID_DA_TAREFA } from './pedido.js';
 import { type RepositorioDeTarefas, TarefasDynamo } from './tarefas.js';
 
-/** O evento que a api (P9) manda, de forma assíncrona, para a Lambda do agente. */
+/** O evento que a api manda, de forma assíncrona, para a Lambda do agente. */
 const EVENTO = z.strictObject({
-  tarefaId: z.string().regex(/^[A-Za-z0-9-]{8,64}$/),
-  mensagem: z.string().trim().min(1).max(2000),
-  posicao: z
-    .strictObject({ lat: z.number().min(-90).max(90), lon: z.number().min(-180).max(180) })
-    .optional(),
-  historico: z
-    .array(z.strictObject({ papel: z.enum(['pessoa', 'agente']), texto: z.string().max(4000) }))
-    .max(20)
-    .optional(),
+  tarefaId: z.string().regex(ID_DA_TAREFA),
+  ...ESQUEMA_DO_PEDIDO.shape,
 });
 
 export function lerEvento(evento: unknown): PedidoDaTarefa | undefined {

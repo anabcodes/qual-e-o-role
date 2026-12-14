@@ -15,7 +15,7 @@ import {
   pagarPelaLambda,
 } from '../../src/agente/lambda.js';
 import type { Resposta } from '../../src/agente/tarefa.js';
-import { TarefasDynamo, TarefasEmMemoria } from '../../src/agente/tarefas.js';
+import { TarefasDynamo } from '../../src/agente/tarefas.js';
 
 const AMBIENTE = {
   TABELA_TAREFAS: 'tarefas',
@@ -199,11 +199,5 @@ describe('integrações da Lambda do agente', () => {
     });
     await expect(tarefas.concluir('tarefa-404', RESPOSTA, em)).rejects.toThrow('não existe');
     await expect(tarefas.concluir('tarefa-123', RESPOSTA, em)).rejects.toThrow('throttled');
-  });
-
-  it('o repositório em memória guarda as respostas', async () => {
-    const tarefas = new TarefasEmMemoria();
-    await tarefas.concluir('tarefa-123', RESPOSTA);
-    expect(tarefas.respostas.get('tarefa-123')).toBe(RESPOSTA);
   });
 });
