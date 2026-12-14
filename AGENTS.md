@@ -3,24 +3,34 @@
 Instruções para agentes de IA (Claude Code, Copilot, Cursor etc.) que trabalham neste repositório.
 Leia tudo antes de começar. Na dúvida, pergunte antes de agir.
 
-- Requisitos funcionais e não funcionais: `docs/requisitos.md` (a criar, no passo P0)
+- Requisitos funcionais e não funcionais: [`docs/requisitos.md`](docs/requisitos.md)
 - Pipeline de qualidade: [`docs/pipeline.md`](docs/pipeline.md)
 - Design (fonte de verdade): a definir (passo P3)
 
 ## 1. O projeto
 
-**A definir.** O produto ainda vai ser escolhido. Ele atende ao desafio de *agentic payments* com x402:
+Um agente que leva do "não sei o que fazer" ao rolê decidido, numa conversa. A pessoa diz o que está com vontade,
+ou que não sabe, e recebe poucas opções boas e perto, que combinam com a hora, com quem vai e com o tempo. A busca no
+banco de lugares é grátis; quando uma informação a mais muda a resposta, o agente compra por x402, dentro do teto da
+tarefa. Detalhes em [`docs/requisitos.md`](docs/requisitos.md).
 
-- **Seller:** uma API que vende três dados ou serviços, cada um numa rota paga com x402 v2 na Base Sepolia, e
-  publica de graça o catálogo das ofertas (preço, cobertura e atualização de cada uma).
-- **Buyer:** um agente com carteira de teste que recebe a tarefa da pessoa, compara as ofertas, decide se vale
-  comprar dentro de um teto de gasto por tarefa e responde com o resultado e o total gasto.
+Atende ao desafio de *agentic payments* com x402:
+
+- **Seller:** uma API com três rotas pagas por x402 v2 na Base Sepolia e um catálogo grátis das ofertas (preço,
+  cobertura e atualização de cada uma).
+- **Buyer:** o agente com carteira de teste, que decide se vale comprar dentro do teto e responde com o resultado e
+  o total gasto.
 - **Acesso:** login no Amazon Cognito, só por convite. As rotas do seller ficam sem login, para qualquer cliente
   x402.
 - **Publicação:** na AWS, por deploy manual. Nunca por CI/CD.
 
-Quando o produto for definido, esta seção ganha a descrição dele e a tabela das rotas pagas (rota, preço em USDC
-de teste, requisito e tela do design).
+| Rota               | Preço (USDC de teste) | O que entrega                                                       | Requisito    | Tela do design |
+| ------------------ | --------------------- | ------------------------------------------------------------------- | ------------ | -------------- |
+| `GET /lugar/ficha` | 0,01                  | ficha do Wikidata; concorre com o Guia, mais barata e mais ampla    | RF-18, RF-25 | a definir (P3) |
+| `GET /lugar/guia`  | 0,03                  | resumo da Wikipedia e fotos do Commons; só lugares conhecidos       | RF-18, RF-25 | a definir (P3) |
+| `GET /clima-e-ceu` | 0,02                  | chuva e temperatura por hora, pôr do sol e lua, da MET Norway       | RF-18, RF-26 | a definir (P3) |
+
+Teto padrão por tarefa: 0,10 USDC de teste (RF-29).
 
 ## 2. Regras obrigatórias
 
@@ -130,7 +140,9 @@ O buyer é um **agente autônomo, não um workflow**.
 - Ele recebe o pedido da pessoa e um conjunto de ferramentas (tools). O modelo decide quais chamar, em que ordem,
   quantas vezes e quando parar. **Não existe sequência fixa no código.**
 - Sugestão de framework (do projeto anterior): [Strands Agents](https://strandsagents.com/)
-  (`@strands-agents/sdk`, TypeScript), com o Claude no Amazon Bedrock.
+  (`@strands-agents/sdk`, TypeScript), com o **Claude Haiku 4.5** no Amazon Bedrock (barato e bom; a Ana já tem
+  acesso). O ID exato do modelo e o perfil de inferência (`us.`) são conferidos no console no P2 e ficam numa
+  configuração, não espalhados no código.
 - Ferramentas gratuitas (catálogo de ofertas e dados livres) e pagas (as rotas x402 do seller).
 
 O que **não** fica a cargo do modelo é garantido em código, dentro das ferramentas:
@@ -139,6 +151,24 @@ O que **não** fica a cargo do modelo é garantido em código, dentro das ferram
 - a validação de rede, ativo, destinatário e valor antes de assinar
 - a lista de sellers permitidos
 - um limite de chamadas de ferramentas e de turnos por tarefa
+
+### Escopo do agente (guardrails)
+
+O agente só atende o que está no escopo do produto: sugerir rolês, lugares e informações sobre eles. Ele não escreve
+código, não responde perguntas gerais nem faz outras tarefas. A proteção tem três camadas:
+
+1. **Prompt de sistema:** define o escopo e manda recusar o resto com uma mensagem padrão, que convida a pessoa a
+   voltar ao rolê.
+2. **Amazon Bedrock Guardrails**, criado no CDK e ligado ao modelo:
+   - tópicos negados (programação, tarefas gerais fora do tema, conselhos médicos, jurídicos e financeiros);
+   - filtro de ataque ao prompt (*prompt attack*);
+   - filtros de conteúdo.
+
+   É cobrado por texto avaliado.
+3. **Código:** o agente só tem as ferramentas do produto, e os limites de chamadas e de turnos valem sempre.
+
+Um pedido fora do escopo termina sem compra e com gasto zero (RF-28). Os testes cobrem pedidos fora do escopo e
+tentativas de mudar as instruções pelo chat.
 
 Quando uma regra barra uma ação, a ferramenta devolve "bloqueado" com o motivo, e o agente replaneja com o que tem.
 A lista de compras, os bloqueios e o total gasto são montados pelo código, não pelo modelo.
@@ -149,15 +179,16 @@ A lista de compras, os bloqueios e o total gasto são montados pelo código, nã
 | -------------- | --------------------------------------------------------------------------- |
 | Linguagem      | TypeScript em tudo                                                          |
 | Repositório    | monorepo com npm workspaces                                                 |
-| Frontend       | React + Vite, hospedado no S3 + CloudFront                                  |
+| Frontend       | React + Vite; no S3 + CloudFront quando houver permissão (veja abaixo)       |
 | Backend        | AWS Lambda atrás do API Gateway (HTTP API)                                  |
-| Agente         | Strands Agents + Claude no Amazon Bedrock                                   |
+| Agente         | Strands Agents + Claude Haiku 4.5 no Amazon Bedrock, com Guardrails         |
 | Pagamento      | x402 v2 (pacotes oficiais), carteira assinando com AWS KMS via `viem`       |
 | Login          | Amazon Cognito, só por convite                                              |
 | Dados          | Amazon DynamoDB                                                             |
 | Segredos       | AWS Secrets Manager                                                         |
 | Infraestrutura | AWS CDK em TypeScript (gera CloudFormation), com cdk-nag                    |
 | Testes         | Vitest, cobertura ≥ 80%                                                     |
+| Região AWS     | `us-east-1` (Norte da Virgínia), a padrão, para todos os recursos           |
 
 Estrutura de pastas prevista:
 
@@ -170,12 +201,43 @@ infra/             CDK
 docs/              requisitos e pipeline
 ```
 
+### Com e sem CloudFront
+
+A Ana ainda não tem permissão para o CloudFront. O CDK tem uma opção para publicar com ou sem ele:
+
+```bash
+cdk deploy                      # padrão: sem CloudFront
+cdk deploy -c cloudfront=true   # quando a permissão sair
+```
+
+- **Sem CloudFront (padrão):** tudo fica na AWS (API Gateway, Lambdas, DynamoDB, KMS, Cognito e Bedrock), menos o
+  site.
+  - O frontend roda local (`npm run dev`) e fala com a API na AWS.
+  - O CORS da API libera só `http://localhost:5173`.
+  - O stack gera nas saídas os valores do `config.json` local.
+- **Com `cloudfront=true`:** o stack cria também o bucket do site, a distribuição do CloudFront e a cópia do site, e
+  o CORS passa a liberar o domínio do CloudFront.
+- **Testes:** o synth e os testes de asserção rodam nas duas variantes.
+- **Geolocalização:** a Geolocation API do navegador funciona nos dois casos, porque `localhost` conta como origem
+  segura.
+
 A tarefa do agente é assíncrona: `POST /tarefas` responde `202` com o id, e o frontend consulta
 `GET /tarefas/{id}` até terminar. Assim não esbarra no limite de 30 s do API Gateway.
 
 ## 5. Integrações
 
-As integrações do produto entram aqui no passo P2, cada uma com a análise de termos da regra 2.6. As gerais:
+As do produto, com a análise de termos da regra 2.6 (detalhes e links em `docs/requisitos.md`, seção 5). Nenhuma
+pede cadastro nem chave.
+
+| Integração                 | Para quê                            | Licença e limites                                                                        |
+| -------------------------- | ----------------------------------- | ---------------------------------------------------------------------------------------- |
+| Overture Maps (places)     | banco de lugares, gerado por script | CDLA Permissive 2.0, Apache 2.0 ou CC0; crédito à fonte de cada lugar                     |
+| OpenFreeMap                | mapa de fundo                       | grátis, uso comercial permitido, sem garantia; crédito automático no MapLibre             |
+| Wikidata                   | Ficha do lugar                      | CC0                                                                                      |
+| Wikipedia e Commons        | Guia do lugar e fotos               | CC BY-SA 4.0 no texto; autor e licença de cada foto; User-Agent com contato               |
+| MET Norway                 | Clima e céu                         | NLOD 2.0 e CC BY 4.0; User-Agent com contato; até 4 casas na coordenada; `Expires`         |
+
+As gerais:
 
 | Integração                                                                    | Para quê                                | Acesso e limites                                       |
 | ----------------------------------------------------------------------------- | --------------------------------------- | ------------------------------------------------------ |
@@ -196,7 +258,7 @@ Atualize este quadro a cada passo concluído ou mudança de estado, na mesma bra
 | -------------------------- | ------------ | --------- | ----------- |
 | Pipeline (fundação)        | feito        | PR #1     | —           |
 | P1 · Fundação TypeScript   | feito        | —         | PR          |
-| P0 · Produto e requisitos  | não começado | —         | —           |
+| P0 · Produto e requisitos  | em andamento | `docs/p0-requisitos` | revisão da Ana e PR |
 | P2 · Acessos externos      | não começado | —         | —           |
 | P3 · Design                | não começado | —         | —           |
 | P4 · Infraestrutura (CDK)  | não começado | —         | —           |
@@ -243,8 +305,9 @@ Atualize este quadro a cada passo concluído ou mudança de estado, na mesma bra
 - **Quem faz:** agente.
 - **Objetivo:** descrever toda a AWS em CDK e provar, sem a AWS, que ela está correta e segura.
 - **O que será feito:** um stack com Auth (Cognito sem auto-cadastro), Dados (DynamoDB), Carteira (chave KMS
-  `ECC_SECG_P256K1` com `kms:Sign` só para a role de pagamento), Segredos, Funções, Api e Web; cdk-nag no synth e
-  testes de asserção; job `infra` de volta na CI.
+  `ECC_SECG_P256K1` com `kms:Sign` só para a role de pagamento), Segredos, Funções, Api, Guardrail do Bedrock e Web
+  (só com `-c cloudfront=true`, seção 4); região `us-east-1`; cdk-nag no synth e testes de asserção nas duas
+  variantes; job `infra` de volta na CI.
 - **Regras do passo:** só o synth e testes. Proibido `deploy`, `bootstrap` e `diff` contra a conta. Use um
   `npm run synth` que roda o app direto (sem a CLI do CDK) e nunca procura credenciais.
 - **Pronto quando:** `cdk synth` sem achados do cdk-nag e testes verdes.
@@ -279,7 +342,8 @@ Atualize este quadro a cada passo concluído ou mudança de estado, na mesma bra
 - **Quem faz:** agente.
 - **Objetivo:** o agente autônomo da seção 3.
 - **Regras do passo:** Bedrock sempre mockado nos testes (um modelo roteirizado). Os prompts não podem pedir ao
-  modelo que invente dados. O agente nunca assina: as ferramentas pagas chamam a Lambda de pagamento.
+  modelo que invente dados. O escopo segue a seção 3 (prompt, Guardrail e ferramentas), com testes de pedidos fora do
+  escopo. O agente nunca assina: as ferramentas pagas chamam a Lambda de pagamento.
 - **Pronto quando:** os testes passam nos cenários do desafio: compra útil, teto insuficiente e dados gratuitos
   suficientes (gasto zero).
 
@@ -301,14 +365,17 @@ Atualize este quadro a cada passo concluído ou mudança de estado, na mesma bra
   `config.json` lido ao abrir o site (local em `public/`; na AWS, gerado pelo CDK com as saídas do stack).
 - **Como testar sem a AWS:** o frontend roda localmente contra os servidores locais do seller e do buyer, com um
   login local que existe só no servidor local.
+- **Sem CloudFront:** o mesmo frontend local também aponta para a API na AWS, trocando só o `config.json`
+  (seção 4).
 - **Pronto quando:** o fluxo principal funciona localmente e bate com o design.
 
 ### P10 · Deploy
 
 - **Quem faz:** **só a Ana.** O agente nunca executa nada deste passo.
 - **Objetivo:** colocar a aplicação no ar na AWS e fazer a primeira compra real na Base Sepolia.
-- **O que o agente prepara:** um roteiro com os comandos e a ordem (`cdk bootstrap` e `cdk deploy`, segredos no
-  Secrets Manager, convites no Cognito, endereço da carteira, faucet e primeira compra).
+- **O que o agente prepara:** um roteiro com os comandos e a ordem (`cdk bootstrap` e `cdk deploy` em `us-east-1`,
+  primeiro sem CloudFront e depois com `-c cloudfront=true`, segredos no Secrets Manager, convites no Cognito,
+  endereço da carteira, faucet e primeira compra).
 - **Regras do passo:** deploy manual, nunca por CI/CD. O agente só lê as saídas que a Ana colar no chat.
 - **Pronto quando:** a aplicação está no ar e a primeira compra aparece confirmada no BaseScan.
 
