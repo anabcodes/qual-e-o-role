@@ -72,6 +72,9 @@ async function main(): Promise<void> {
 
   const arquivo: ArquivoDeGravacoes = { gravadoEm: agora.toISOString(), respostas };
   const destino = fileURLToPath(new URL('../test/fixtures/fontes.json', import.meta.url));
+  // CodeQL js/http-to-file-access (alerta 6) dispensado como falso positivo: gravar respostas da
+  // rede é o objetivo deste script. Ele roda só à mão, as fontes são fixas, o caminho é fixo no
+  // código (a rede decide só o conteúdo) e o arquivo passa por revisão no PR.
   writeFileSync(destino, `${JSON.stringify(arquivo, null, 1)}\n`);
   console.log(`${Object.keys(respostas).length.toString()} respostas gravadas em ${destino}`);
 }
