@@ -56,12 +56,12 @@ git checkout -b <tipo>/<descricao-curta>   # ex.: feat/p5-seller, docs/requisito
 ```
 
 O `<tipo>` segue Conventional Commits (`feat`, `fix`, `docs`, `ci`, `refactor`, `test`, `chore`). Uma branch por passo
-(seção 6). A mudança chega na `main` só por PR com *squash merge*. Se estiver na `main` com arquivos alterados, pare e
+(seções 6 e 7). A mudança chega na `main` só por PR com *squash merge*. Se estiver na `main` com arquivos alterados, pare e
 mova as mudanças para uma branch nova.
 
 ### 2.3 Um passo por vez, só quando a Ana pedir
 
-- Trabalhe **só** no passo da seção 6 que a Ana indicar. Não adiante o próximo.
+- Trabalhe **só** no passo da seção 6 ou 7 que a Ana indicar. Não adiante o próximo.
 - Ao terminar, pare e entregue um resumo: o que foi feito, como foi testado e o que ficou pendente.
 - Espere a revisão antes de qualquer outra coisa.
 
@@ -466,11 +466,141 @@ O que foi descoberto num passo e precisa ser feito em outro. Ao concluir um item
     região e hipóteses
 - **Pronto quando:** a Ana revisou o README completo.
 
-## 7. Futuro
+## 7. Melhorias
+
+Passos combinados com a Ana depois do primeiro deploy (P11), a partir dos testes no app publicado. Eles seguem
+**todas as regras da seção 2**, como os passos da seção 6. Em especial:
+
+- commit, push e PR só com a permissão da Ana naquele momento (2.1);
+- uma branch nova por passo, criada a partir da `main` atualizada (2.2);
+- um passo por vez, só quando a Ana pedir; ao terminar, resumo e espera da revisão (2.3);
+- nenhum comando que fale com a AWS: o deploy de cada melhoria é **só da Ana** (2.4);
+- termos de uso lidos antes de integrar qualquer fonte nova (2.6);
+- o design ajustado antes do código das telas (2.8);
+- requisitos atualizados na mesma branch; os requisitos novos abaixo já têm o acordo da Ana (2.9).
+
+O `apps/web/public/config.json` com os valores da AWS fica só no computador da Ana e nunca entra num commit.
+
+### Estado das melhorias
+
+| Passo | Estado | Onde está | O que falta |
+| --- | --- | --- | --- |
+| M1 · Ajustes do prompt de compras | não começado | — | — |
+| M2 · Design das melhorias | não começado | — | — |
+| M3 · Localização automática, busca e local lembrado | não começado | — | — |
+| M4 · Endereço e Google Maps no cartão | não começado | — | — |
+| M5 · Foto real grátis no cartão | não começado | — | — |
+| M6 · Meus lugares | não começado | — | — |
+
+### M1 · Ajustes do prompt de compras
+
+- **Quem faz:** agente.
+- **Objetivo:** o agente compra quando a informação ajuda, escolhe melhor entre a Ficha e o Guia e não pede
+  permissão para comprar. Nos testes do P11 ele não comprou o Clima num pedido "ar livre", foi direto no Guia de um
+  lugar sem artigo (o Cinépolis) e perguntou "quer que eu compre?".
+- **O que será feito** em `services/buyer/src/agente/prompt.ts`, na seção "Quando comprar":
+  - pedido ao ar livre (parque, praça, trilha, mirante, pôr do sol): comprar o Clima uma vez, já na primeira resposta;
+  - pedido de detalhes ou fotos de um lugar específico: comprar sem perguntar, o Guia para lugar conhecido (parque,
+    museu, mirante, centro cultural) e a Ficha para o resto;
+  - Guia sem artigo na Wikipedia: tentar a Ficha uma vez (continua valendo: se a Ficha disser que não há artigo, não
+    comprar o Guia);
+  - nunca perguntar "quer que eu compre?": a decisão é do agente, dentro do teto, e quem barra é o código.
+- **Regras do passo:** os testes do prompt em `services/buyer/test/agente/` cobrem as regras novas; o Bedrock segue
+  mockado. Deploy: só a Ana.
+- **Pronto quando:** testes verdes e, depois do deploy da Ana, a conversa de teste mostra o Clima no "ar livre", a
+  Ficha depois de um Guia sem artigo e nenhum "quer que eu compre?".
+
+### M2 · Design das melhorias
+
+- **Quem faz:** Ana, com o Claude no chat de design. O código não muda neste passo.
+- **Objetivo:** o design cobre as telas de M3 a M6 antes do código (regra 2.8).
+- **O que o design precisa ter:**
+  - a tela principal fora da cobertura: a posição real no mapa e um aviso que não bloqueia;
+  - a busca por nome e o "último local" no Mudar localização;
+  - o nome do local na pílula ("Você está em …" e "Perto de …");
+  - a foto, o endereço e os botões do Google Maps no cartão e no pino do mapa;
+  - o botão "Salvar" no cartão e a tela "Meus lugares".
+- **Pronto quando:** a Ana aprova o design. As divergências do P10 nas pendências podem entrar na mesma rodada.
+
+### M3 · Localização automática, busca e local lembrado
+
+- **Quem faz:** agente.
+- **Objetivo:** ao entrar, a localização da pessoa já aparece, **sempre**, mesmo fora de Campo Grande, sem ela
+  digitar nem marcar nada. Quem quiser outro lugar usa o "Mudar". Hoje, fora da cobertura, a tela `ForaRegiao`
+  bloqueia o app e obriga a marcar no mapa.
+- **O que será feito:**
+  - a tela principal abre com o mapa na posição real, e `ForaRegiao` vira um aviso que não bloqueia: "O app ainda
+    não cobre <cidade>. Por enquanto, só Campo Grande (MS). Toque em Mudar para escolher um ponto lá." O chat
+    continua aberto (o prompt já trata `fora_da_cobertura`);
+  - a pílula mostra o nome do local: em Campo Grande, o lugar conhecido mais próximo (rota grátis
+    `GET /lugares/perto`, com login); fora, bairro e cidade por geocodificação reversa no nível de cidade e bairro
+    (candidatos: Nominatim, do OpenStreetMap, ou a API grátis da BigDataCloud para o navegador). Se o serviço
+    falhar, a pílula mostra "Usando sua localização atual";
+  - o local escolhido **à mão** (mapa ou nome) fica no `localStorage` do aparelho, com a coordenada em 4 casas e o
+    nome, e continua valendo na próxima visita; sem escolha à mão, vale a localização atual; se o navegador negar,
+    o site usa o último local guardado;
+  - no Mudar localização, um campo "Digite um lugar conhecido" (rota grátis `GET /lugares/localizar?nome=`, com
+    login, reusando `localizarPorNome` de `services/buyer/src/lugares/busca.ts`); vários resultados viram uma lista.
+    Endereço com número continua fora do escopo.
+- **Regras do passo:** ler os termos do serviço de geocodificação antes de integrar (2.6). Requisitos: localização
+  automática também fora da cobertura (muda o RF-17), local lembrado só no aparelho (muda o RNF-06; nunca no
+  servidor) e busca por nome na tela. Deploy: só a Ana.
+- **Pronto quando:** testes verdes, capturas a 1280 px e a 390 px batendo com o design, e o site abrindo direto na
+  posição real, dentro e fora de Campo Grande.
+
+### M4 · Endereço e Google Maps no cartão
+
+- **Quem faz:** agente.
+- **Objetivo:** cada lugar mostra o endereço e leva ao Google Maps, pelo cartão e pelo pino do mapa.
+- **O que será feito:**
+  - o `gerar-cidade` passa a ler também os endereços (`addresses`) do Overture, com a mesma licença dos lugares, e o
+    `Lugar` ganha `endereco`. O script lê só o bucket público do Overture, sem credencial; a Ana pode rodar, se
+    preferir;
+  - "Ver no Maps" (`https://www.google.com/maps/search/?api=1&query=<nome, endereço, Campo Grande - MS>`) e "Como
+    chegar" (`https://www.google.com/maps/dir/?api=1&destination=<lat>,<lon>`), pelo Maps URLs do Google, sem chave.
+- **Regras do passo:** ler os termos do Maps URLs antes de integrar e registrar a conclusão nos requisitos (2.6).
+  Deploy: só a Ana.
+- **Pronto quando:** testes verdes, o arquivo da cidade com endereços e os links abrindo o lugar certo no Maps.
+
+### M5 · Foto real grátis no cartão
+
+- **Quem faz:** agente.
+- **Objetivo:** o cartão grátis mostra 1 foto real do lugar quando existir. A Ficha e o Guia continuam concorrentes:
+  a Ficha vende os dados (o que é, desde quando, patrimônio, site) e o Guia o resumo e até 3 fotos.
+- **O que será feito:**
+  - rota grátis nova no seller, `GET /lugar/foto?nome&lat&lon`, sem x402 e sem login, como o `/catalogo`. Ela reusa
+    `identificarItem` (`wikidata.ts`) e a foto do item (P18) por `fotosDoCommons` (`commons.ts`), com cache;
+  - o site busca a foto de cada cartão depois que a resposta chega, sem travar a resposta. Sem foto, o cartão fica
+    como hoje;
+  - a Ficha deixa de trazer a foto.
+- **Regras do passo:** as regras do Commons continuam: confirmação pela coordenada, autor e licença visíveis, nada
+  de fotos com "Personality rights warning". Atualizar o RF-18, o RF-25, a tabela da seção 1, o catálogo e o prompt.
+  Deploy: só a Ana.
+- **Pronto quando:** testes verdes e um `curl` na rota devolve a foto de um lugar conhecido (por exemplo, o
+  Bioparque Pantanal) e `foto: null` para um lugar sem item.
+
+### M6 · Meus lugares
+
+- **Quem faz:** agente.
+- **Objetivo:** a pessoa salva lugares para ver depois, na conta, e acha os mesmos lugares em qualquer aparelho. O
+  chat continua sem histórico.
+- **O que será feito:**
+  - tabela nova no DynamoDB, `MeusLugares` (chave `usuario#<sub do Cognito>` e `lugar#<id>`): nome, tipo,
+    coordenada, endereço e quando foi salvo;
+  - rotas da API do buyer, com login: `GET /meus-lugares`, `PUT /meus-lugares/{lugarId}` (validado com zod) e
+    `DELETE /meus-lugares/{lugarId}`, com um limite de itens por pessoa;
+  - botão "Salvar" no cartão e a tela "Meus lugares" no cabeçalho, com a foto do M5, os links do M4 e o botão de
+    remover.
+- **Regras do passo:** só a Lambda da API do buyer acessa a tabela; DynamoDB só com mocks ou o DynamoDB Local nos
+  testes. Requisito novo: Meus lugares. Deploy: só a Ana.
+- **Pronto quando:** testes cobrem `401` sem token e o `404` ao tentar ler ou apagar o lugar de outra pessoa;
+  capturas batendo com o design.
+
+## 8. Futuro
 
 Fora do escopo atual. Só entra com decisão da Ana.
 
-## 8. Erros aprendidos
+## 9. Erros aprendidos
 
 Registre aqui todo problema que custou tempo, para não repetir. A linha mais nova fica em cima.
 
