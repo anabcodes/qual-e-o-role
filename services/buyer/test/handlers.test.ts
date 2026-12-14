@@ -7,8 +7,16 @@ describe('handlers do buyer (provisórios)', () => {
     expect(resposta.statusCode).toBe(501);
   });
 
-  it('o agente e o pagamento falham até os passos deles', async () => {
+  it('o agente falha até o P8', async () => {
     await expect(agente()).rejects.toThrow('P8');
-    await expect(pagamento()).rejects.toThrow('P7');
+  });
+
+  it('o pagamento recusa um pedido com campos além de tarefaId e url (RF-30)', async () => {
+    await expect(
+      pagamento({ tarefaId: 'tarefa-123', url: 'https://x/y', teto: 1 }),
+    ).resolves.toEqual({
+      estado: 'bloqueado',
+      motivo: 'Campos não aceitos no pedido de compra: teto.',
+    });
   });
 });

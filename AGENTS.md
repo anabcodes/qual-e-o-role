@@ -267,8 +267,8 @@ Atualize este quadro a cada passo concluído ou mudança de estado, na mesma bra
 | P3 · Design | não começado | — | — |
 | P4 · Infraestrutura (CDK) | feito | PR #7 | — |
 | P5 · Lugares e busca grátis | feito | PR #8 | — |
-| P6 · Seller | em andamento | `feat/p6-seller` | revisão da Ana e PR |
-| P7 · Carteira e orçamento | não começado | — | — |
+| P6 · Seller | feito | PR #9 | — |
+| P7 · Carteira e orçamento | em andamento | `feat/p7-carteira` | revisão da Ana e PR |
 | P8 · Agente buyer | não começado | — | — |
 | P9 · API e login | não começado | — | — |
 | P10 · Frontend | não começado | — | — |
@@ -284,10 +284,14 @@ O que foi descoberto num passo e precisa ser feito em outro. Ao concluir um item
 | Ana, GitHub | Pôr o check `infra` como obrigatório no ruleset depois de ele rodar num PR. | P4 |
 | Repositório | O `.github/rulesets/main.json` não lista `quality` nem `infra`, que já são (ou serão) obrigatórios no GitHub: atualizar o arquivo para bater com o ruleset. | P4 |
 | Dependências | Subir o `aws-cdk-lib` para 2.279.0 ou mais nova quando passar do `min-release-age` (a partir de 18/12/2026). Corrige 2 alertas baixos do `minimatch`, que só roda no synth. | P4 |
-| P7, P8 | As rotas pagas recebem `nome`, `lat` e `lon` (o Clima, só `lat` e `lon`) e respondem 404 quando a fonte não tem o dado e 502 quando a fonte falha: nos dois casos o pagamento não é liquidado, e o buyer libera a reserva. A Ficha traz `temArtigoNaWikipedia`, que ajuda o agente a decidir se vale comprar o Guia. | P6 |
+| P8 | As rotas pagas recebem `nome`, `lat` e `lon` (o Clima, só `lat` e `lon`). A ferramenta paga chama a Lambda de pagamento (`FUNCAO_PAGAMENTO`) só com `{ tarefaId, url }` e recebe `comprado`, `sem_informacao`, `bloqueado` ou `falhou`, sempre com o saldo da tarefa. A Ficha traz `temArtigoNaWikipedia`, que ajuda o agente a decidir se vale comprar o Guia. | P6, P7 |
+| P8 | A resposta final monta as compras, os bloqueios e o total com `orcamento.extrato(tarefaId)` (`services/buyer/src/carteira/orcamento.ts`), nunca com o que o modelo diz (RF-27). | P7 |
+| P9 | Ao criar a tarefa, a API chama `orcamento.abrir(tarefaId)`, que copia o teto configurado naquele momento (RF-29). `GET /config` usa `tetoConfigurado()` e `PUT /config/teto` usa `definirTeto()`. | P7 |
+| P11 | Depois do deploy: `CHAVE_CARTEIRA_ID=<saída ChaveCarteiraId> npm run endereco -w services/buyer` mostra o endereço da carteira, que recebe o USDC de teste do faucet da Circle. O teto padrão (0,05) muda com `TABELA_ORCAMENTO=<saída TabelaOrcamento> npm run teto -w services/buyer -- 0.10`. | P7 |
+| P12 | Se o seller não responder depois do pagamento, a reserva fica pendente e continua contando no saldo. Conferir no BaseScan e, se a transação não existir, liberar à mão; documentar isso no README. | P7 |
 | P5 | O arquivo da cidade tem o mesmo lugar grande repetido com posições diferentes (por exemplo, 5 vezes o Parque das Nações Indígenas, até 6 km entre elas). Juntar as repetições no `gerar-cidade` ou na busca, para a lista não mostrar o mesmo parque várias vezes. | P6 |
 | P11 | O seller na AWS precisa de `-c contatoUserAgent=...` com um contato real: ele recusa subir com o placeholder do synth, e também com o endereço zero em `sellerPayTo`. | P6 |
-| P7, P8, P9 | Trocar os handlers provisórios do buyer (`pagamento`, `agente` e `api` em `services/buyer/src/handlers.ts`). | P4 |
+| P8, P9 | Trocar os handlers provisórios do buyer (`agente` e `api` em `services/buyer/src/handlers.ts`). | P4 |
 | P8 | As ferramentas grátis do agente usam `buscarLugares`, `localizarPorNome` e `meSurpreenda` (`services/buyer/src/lugares/`). A Lambda do agente lê o arquivo da cidade do bucket (`BUCKET_CIDADES`) uma vez e guarda na memória; fora de uma cidade coberta (`cidadeQueCobre`), avisa que a região não é coberta. O período vem de `periodoDe` (horário de Campo Grande). | P5 |
 | P8 | O Overture tem ruído (por exemplo, condomínios marcados como parque). O agente não deve afirmar o que um lugar é só pelo tipo: para isso existem a Ficha e o Guia. | P5 |
 | P8 | O agente aplica o Guardrail pela versão fixa (`GUARDRAIL_ID` e `GUARDRAIL_VERSAO`). Testar pedidos legítimos em português (comida, bar, balada, esporte) para garantir que os filtros não barram rolês válidos. | P4 |
