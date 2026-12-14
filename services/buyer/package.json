@@ -3,11 +3,23 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "scripts": {
+    "gerar-cidade": "tsx scripts/gerar-cidade.ts",
+    "teto": "tsx scripts/teto.ts",
+    "endereco": "tsx scripts/endereco.ts"
+  },
+  "dependencies": {
+    "@aws-sdk/client-dynamodb": "3.1185.0",
+    "@aws-sdk/client-kms": "3.1185.0",
+    "@aws-sdk/lib-dynamodb": "3.1185.0",
+    "@projeto/shared": "0.1.0",
+    "@x402/core": "2.33.0",
+    "@x402/evm": "2.33.0",
+    "viem": "2.58.10"
+  },
   "devDependencies": {
     "@duckdb/node-api": "2.0.1-r.1",
+    "aws-sdk-client-mock": "4.1.0",
     "tsx": "4.23.15"
-  },
-  "scripts": {
-    "gerar-cidade": "tsx scripts/gerar-cidade.ts"
   }
 }

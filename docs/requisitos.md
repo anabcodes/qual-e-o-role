@@ -89,7 +89,7 @@ mais caro e mais rico, mas só existe para lugares conhecidos. O Clima e céu é
 | RF-30 | Só o backend controla o teto. Mensagens do chat e argumentos do modelo não podem alterá-lo.                                                                                  |
 | RF-31 | Antes de assinar, o sistema deve validar a rede, o ativo, o destinatário (seller permitido) e o valor contra o saldo disponível: teto menos gastos confirmados e reservas pendentes. |
 | RF-32 | Quando uma regra barra a compra, a ferramenta devolve "bloqueado" com o motivo, nada é assinado, e o agente replaneja com o que tem.                                           |
-| RF-33 | Cada compra deve ser registrada com reserva, confirmação ou liberação, por tarefa.                                                                                           |
+| RF-33 | Cada compra deve ser registrada com reserva, confirmação ou liberação, por tarefa. Só o recibo da liquidação confirma o gasto; se não dá para saber se o seller liquidou, a reserva fica pendente e continua contando no saldo. |
 
 ### Acesso
 

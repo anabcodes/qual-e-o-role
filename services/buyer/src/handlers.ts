@@ -1,7 +1,9 @@
 /**
- * Pontos de entrada das Lambdas do buyer. Por enquanto só existem para o CDK empacotar as
- * funções (P4): o pagamento chega no P7, o agente no P8 e a api no P9.
+ * Pontos de entrada das Lambdas do buyer. O pagamento chegou no P7; o agente chega no P8 e a api
+ * no P9.
  */
+export { pagamento } from './carteira/lambda.js';
+
 export interface RespostaHttp {
   statusCode: number;
   headers: Record<string, string>;
@@ -18,8 +20,4 @@ export function api(): Promise<RespostaHttp> {
 
 export function agente(): Promise<never> {
   return Promise.reject(new Error('Ainda não implementado (passo P8).'));
-}
-
-export function pagamento(): Promise<never> {
-  return Promise.reject(new Error('Ainda não implementado (passo P7).'));
 }
