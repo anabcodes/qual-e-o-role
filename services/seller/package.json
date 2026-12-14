@@ -2,5 +2,20 @@
   "name": "@projeto/seller",
   "version": "0.0.0",
   "private": true,
-  "type": "module"
+  "type": "module",
+  "scripts": {
+    "local": "tsx scripts/local.ts",
+    "gravar": "tsx scripts/gravar.ts"
+  },
+  "dependencies": {
+    "@aws-sdk/client-dynamodb": "3.1185.0",
+    "@aws-sdk/lib-dynamodb": "3.1185.0",
+    "@projeto/shared": "0.1.0",
+    "@x402/core": "2.33.0",
+    "@x402/evm": "2.33.0"
+  },
+  "devDependencies": {
+    "aws-sdk-client-mock": "4.1.0",
+    "tsx": "4.23.15"
+  }
 }
