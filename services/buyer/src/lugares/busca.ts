@@ -198,3 +198,25 @@ function paraResultado(lugar: Lugar, tipo: TipoDeLugar, distancia: number): Resu
     fontes: lugar.fontes,
   };
 }
+
+/** Até onde um lugar conta como "perto" para dar nome à posição da pessoa (M3). */
+export const RAIO_DO_NOME_KM = 1;
+
+/**
+ * O lugar conhecido mais perto de uma posição, até `raioKm`: dá nome à posição na tela ("Você
+ * está perto de …"). Só lugares com tipo da tabela, como na busca.
+ */
+export function lugarMaisPerto(
+  cidade: Cidade,
+  posicao: Posicao,
+  raioKm = RAIO_DO_NOME_KM,
+): Resultado | undefined {
+  let melhor: { lugar: Lugar; tipo: TipoDeLugar; distancia: number } | undefined;
+  for (const lugar of cidade.lugares) {
+    const distancia = distanciaKm(posicao, lugar);
+    if (distancia > raioKm || (melhor && distancia >= melhor.distancia)) continue;
+    const tipo = tipoPorId(lugar.tipo);
+    if (tipo) melhor = { lugar, tipo, distancia };
+  }
+  return melhor && paraResultado(melhor.lugar, melhor.tipo, melhor.distancia);
+}

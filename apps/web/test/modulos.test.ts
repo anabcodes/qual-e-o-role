@@ -6,10 +6,12 @@ import { autenticacaoLocal, ErroDeLogin } from '../src/autenticacao.js';
 import { carregarConfig, lerConfigDoSite } from '../src/config.js';
 import { anterioresDe, historicoDe, useConversa, type Fala } from '../src/conversa.js';
 import { consultadoEm, dadoComprado, distancia, hora, usdc } from '../src/formatos.js';
-import { useLocalizacao } from '../src/localizacao.js';
+import { geocodificador } from '../src/geocodificacao.js';
+import { CHAVE_DO_LOCAL, useLocalizacao, useNomeDoLocal } from '../src/localizacao.js';
 import { estaCoberta } from '../src/regiao.js';
 import {
   apiFalsa,
+  armazenamentoFalso,
   geoQueResponde,
   PERGUNTA,
   RESULTADO,
@@ -195,27 +197,51 @@ describe('login local', () => {
 describe('localização', () => {
   it('usa a posição do aparelho dentro de Campo Grande', () => {
     const geo = geoQueResponde(VOCE);
-    const { result } = renderHook(() => useLocalizacao(geo));
-    expect(result.current.estado).toEqual({ tipo: 'pronta', posicao: VOCE, origem: 'aparelho' });
-  });
-
-  it('avisa fora da cidade e quando a pessoa não libera', () => {
-    const fora = geoQueResponde(SAO_PAULO);
-    const negada = geoQueResponde('negada');
-    expect(renderHook(() => useLocalizacao(fora)).result.current.estado.tipo).toBe('fora');
-    expect(renderHook(() => useLocalizacao(negada)).result.current.estado.tipo).toBe('negada');
-    expect(renderHook(() => useLocalizacao(undefined)).result.current.estado.tipo).toBe('negada');
-  });
-
-  it('aceita um ponto marcado e pede de novo', () => {
-    const geo = geoQueResponde('negada');
-    const { result } = renderHook(() => useLocalizacao(geo));
-    act(() => {
-      result.current.definir(VOCE, 'chat', 'UFMS');
-    });
+    const armazenamento = armazenamentoFalso();
+    const { result } = renderHook(() => useLocalizacao(geo, armazenamento));
     expect(result.current.estado).toEqual({
       tipo: 'pronta',
       posicao: VOCE,
+      origem: 'aparelho',
+      coberta: true,
+    });
+  });
+
+  it('usa a posição também fora da cidade (M3) e avisa quando a pessoa não libera', () => {
+    const fora = geoQueResponde(SAO_PAULO);
+    const negada = geoQueResponde('negada');
+    const vazio = armazenamentoFalso();
+    expect(renderHook(() => useLocalizacao(fora, vazio)).result.current.estado).toEqual({
+      tipo: 'pronta',
+      posicao: SAO_PAULO,
+      origem: 'aparelho',
+      coberta: false,
+    });
+    expect(renderHook(() => useLocalizacao(negada, vazio)).result.current.estado.tipo).toBe(
+      'negada',
+    );
+    expect(renderHook(() => useLocalizacao(undefined, vazio)).result.current.estado.tipo).toBe(
+      'negada',
+    );
+  });
+
+  it('guarda o local escolhido à mão em 4 casas e pede de novo esquecendo-o (M3)', () => {
+    const geo = geoQueResponde('negada');
+    const armazenamento = armazenamentoFalso();
+    const { result } = renderHook(() => useLocalizacao(geo, armazenamento));
+    act(() => {
+      result.current.definir({ lat: -20.462234, lon: -54.555567 }, 'chat', 'UFMS');
+    });
+    expect(result.current.estado).toEqual({
+      tipo: 'pronta',
+      posicao: { lat: -20.462234, lon: -54.555567 },
+      origem: 'chat',
+      nome: 'UFMS',
+      coberta: true,
+    });
+    expect(JSON.parse(armazenamento.getItem(CHAVE_DO_LOCAL) ?? '')).toEqual({
+      lat: -20.4622,
+      lon: -54.5556,
       origem: 'chat',
       nome: 'UFMS',
     });
@@ -223,7 +249,171 @@ describe('localização', () => {
       result.current.pedir();
     });
     expect(result.current.estado.tipo).toBe('negada');
+    expect(armazenamento.getItem(CHAVE_DO_LOCAL)).toBeNull();
     expect(geo.consultas).toBe(2);
+  });
+
+  it('na próxima visita, abre no local guardado sem perguntar ao aparelho (M3)', () => {
+    const geo = geoQueResponde(SAO_PAULO);
+    const guardado = { lat: VOCE.lat, lon: VOCE.lon, origem: 'mapa' };
+    const armazenamento = armazenamentoFalso({ [CHAVE_DO_LOCAL]: JSON.stringify(guardado) });
+    const { result } = renderHook(() => useLocalizacao(geo, armazenamento));
+    expect(result.current.estado).toEqual({
+      tipo: 'pronta',
+      posicao: VOCE,
+      origem: 'mapa',
+      coberta: true,
+    });
+    expect(geo.consultas).toBe(0);
+  });
+
+  it('ignora um local guardado inválido ou fora da cidade (M3)', () => {
+    for (const valor of [
+      '{',
+      'null',
+      JSON.stringify({ lat: 'x', lon: 1, origem: 'mapa' }),
+      JSON.stringify({ lat: VOCE.lat, lon: VOCE.lon, origem: 'aparelho' }),
+      JSON.stringify({ ...SAO_PAULO, origem: 'mapa' }),
+    ]) {
+      const geo = geoQueResponde(VOCE);
+      const armazenamento = armazenamentoFalso({ [CHAVE_DO_LOCAL]: valor });
+      const { result } = renderHook(() => useLocalizacao(geo, armazenamento));
+      expect(result.current.estado).toMatchObject({ origem: 'aparelho' });
+      expect(geo.consultas).toBe(1);
+    }
+  });
+
+  it('segue sem guardar quando o armazenamento falha (M3)', () => {
+    const bloqueado = () => {
+      throw new Error('bloqueado');
+    };
+    const quebrado: Storage = {
+      length: 0,
+      key: () => null,
+      getItem: bloqueado,
+      setItem: bloqueado,
+      removeItem: bloqueado,
+      clear: bloqueado,
+    };
+    const geo = geoQueResponde(VOCE);
+    const { result } = renderHook(() => useLocalizacao(geo, quebrado));
+    act(() => {
+      result.current.definir(VOCE, 'mapa');
+    });
+    expect(result.current.estado).toMatchObject({ origem: 'mapa' });
+    act(() => {
+      result.current.pedir();
+    });
+    expect(result.current.estado).toMatchObject({ origem: 'aparelho' });
+  });
+});
+
+describe('nome do local (M3)', () => {
+  const PERTO = { nome: 'Parque das Nações Indígenas', tipo: 'Parque', distanciaKm: 0.3 };
+
+  it('em Campo Grande, usa o lugar conhecido mais perto, sem geocodificar', async () => {
+    const api = apiFalsa();
+    api.lugarPerto.mockResolvedValue(PERTO);
+    const geocodificar = vi.fn();
+    const estado = { tipo: 'pronta', posicao: VOCE, origem: 'aparelho', coberta: true } as const;
+    const { result } = renderHook(() => useNomeDoLocal(estado, api, geocodificar));
+    expect(result.current).toEqual({});
+    await waitFor(() => {
+      expect(result.current).toEqual({ nome: PERTO.nome });
+    });
+    expect(api.lugarPerto).toHaveBeenCalledWith(VOCE);
+    expect(geocodificar).not.toHaveBeenCalled();
+  });
+
+  it('sem lugar perto ou com erro da api, fica sem nome', async () => {
+    const api = apiFalsa();
+    api.lugarPerto.mockRejectedValueOnce(new Error('x'));
+    const estado = { tipo: 'pronta', posicao: VOCE, origem: 'aparelho', coberta: true } as const;
+    const geocodificar = vi.fn();
+    const { result } = renderHook(() => useNomeDoLocal(estado, api, geocodificar));
+    await waitFor(() => {
+      expect(api.lugarPerto).toHaveBeenCalled();
+    });
+    expect(result.current).toEqual({});
+  });
+
+  it('fora da cidade, geocodifica só a posição do aparelho', async () => {
+    const api = apiFalsa();
+    const geocodificar = vi.fn(() =>
+      Promise.resolve({ texto: 'Bela Vista, São Paulo', cidade: 'São Paulo' }),
+    );
+    const aparelho = {
+      tipo: 'pronta',
+      posicao: SAO_PAULO,
+      origem: 'aparelho',
+      coberta: false,
+    } as const;
+    const { result } = renderHook(() => useNomeDoLocal(aparelho, api, geocodificar));
+    await waitFor(() => {
+      expect(result.current).toEqual({ nome: 'Bela Vista, São Paulo', cidade: 'São Paulo' });
+    });
+    expect(api.lugarPerto).not.toHaveBeenCalled();
+
+    const vazio = vi.fn(() => Promise.resolve(undefined));
+    const semNome = renderHook(() => useNomeDoLocal(aparelho, api, vazio));
+    await waitFor(() => {
+      expect(vazio).toHaveBeenCalled();
+    });
+    expect(semNome.result.current).toEqual({});
+
+    const marcado = { ...aparelho, origem: 'mapa' } as const;
+    const outro = vi.fn();
+    renderHook(() => useNomeDoLocal(marcado, api, outro));
+    expect(outro).not.toHaveBeenCalled();
+  });
+
+  it('não procura nome quando o local já tem um', () => {
+    const api = apiFalsa();
+    const estado = {
+      tipo: 'pronta',
+      posicao: VOCE,
+      origem: 'nome',
+      nome: 'UFMS',
+      coberta: true,
+    } as const;
+    const geocodificar = vi.fn();
+    const { result } = renderHook(() => useNomeDoLocal(estado, api, geocodificar));
+    expect(result.current).toEqual({});
+    expect(api.lugarPerto).not.toHaveBeenCalled();
+  });
+});
+
+describe('geocodificação reversa (M3)', () => {
+  it('pede bairro e cidade em português e junta sem repetir', async () => {
+    const buscar = vi.fn(() =>
+      Promise.resolve(
+        json(200, { locality: 'Bela Vista', city: 'São Paulo', principalSubdivision: 'SP' }),
+      ),
+    );
+    await expect(geocodificador(buscar)(SAO_PAULO)).resolves.toEqual({
+      texto: 'Bela Vista, São Paulo',
+      cidade: 'São Paulo',
+    });
+    const url = new URL(String((buscar.mock.calls[0] as unknown[])[0]));
+    expect(url.origin + url.pathname).toBe(
+      'https://api.bigdatacloud.net/data/reverse-geocode-client',
+    );
+    expect(url.searchParams.get('localityLanguage')).toBe('pt');
+
+    const mesma = vi.fn(() => Promise.resolve(json(200, { locality: 'Recife', city: 'Recife' })));
+    await expect(geocodificador(mesma)(SAO_PAULO)).resolves.toMatchObject({ texto: 'Recife' });
+  });
+
+  it('devolve nada quando o serviço falha ou não sabe', async () => {
+    await expect(
+      geocodificador(() => Promise.resolve(json(500, {})))(SAO_PAULO),
+    ).resolves.toBeUndefined();
+    await expect(
+      geocodificador(() => Promise.resolve(json(200, {})))(SAO_PAULO),
+    ).resolves.toBeUndefined();
+    await expect(
+      geocodificador(() => Promise.reject(new Error('rede')))(SAO_PAULO),
+    ).resolves.toBeUndefined();
   });
 });
 

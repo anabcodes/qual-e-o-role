@@ -5,6 +5,7 @@ import {
   AVISO_HORARIO,
   buscarLugares,
   localizarPorNome,
+  lugarMaisPerto,
   meSurpreenda,
   periodoDe,
   RAIO_POR_MODO,
@@ -104,6 +105,23 @@ describe('localizarPorNome', () => {
   it('sem nada parecido, ou com texto curto demais, não chuta', () => {
     expect(localizarPorNome(cidade, 'Ibirapuera')).toEqual({ status: 'nenhum' });
     expect(localizarPorNome(cidade, 'pq')).toEqual({ status: 'nenhum' });
+  });
+});
+
+describe('lugarMaisPerto (M3)', () => {
+  it('dá o lugar conhecido mais perto, dentro do raio', () => {
+    const lugar = lugarMaisPerto(cidade, PARQUE);
+    expect(lugar).toBeDefined();
+    const maisPerto = Math.min(
+      ...cidade.lugares.filter((l) => tipoPorId(l.tipo)).map((l) => distanciaKm(PARQUE, l)),
+    );
+    expect(lugar?.distanciaKm).toBe(Math.round(maisPerto * 10) / 10);
+    expect(lugar?.distanciaKm).toBeLessThanOrEqual(1);
+  });
+
+  it('sem lugar no raio, não dá nome', () => {
+    expect(lugarMaisPerto(cidade, PARQUE, 0)).toBeUndefined();
+    expect(lugarMaisPerto(cidade, { lat: 0, lon: 0 })).toBeUndefined();
   });
 });
 

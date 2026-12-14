@@ -28,6 +28,8 @@ export const ROTAS_BUYER = [
   { metodo: apigw.HttpMethod.GET, caminho: '/tarefas/{id}' },
   { metodo: apigw.HttpMethod.GET, caminho: '/config' },
   { metodo: apigw.HttpMethod.PUT, caminho: '/config/teto' },
+  { metodo: apigw.HttpMethod.GET, caminho: '/lugares/perto' },
+  { metodo: apigw.HttpMethod.GET, caminho: '/lugares/localizar' },
 ] as const;
 
 export class Api extends Construct {

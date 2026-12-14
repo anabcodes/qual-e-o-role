@@ -21,6 +21,7 @@ const AMBIENTE = {
   CHAVE_CARTEIRA_ID: 'chave',
   USER_POOL_ID,
   CLIENTE_WEB_ID: CLIENTE_ID,
+  BUCKET_CIDADES: 'cidades',
 };
 
 const lambda = mockClient(LambdaClient);

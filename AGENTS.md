@@ -106,6 +106,12 @@ As telas seguem o artefato de design (passo P3). Se uma tela precisar ser difere
 (com a Ana) e o código depois. Não implemente telas que não estão no design. Divergências inevitáveis ficam
 listadas no passo, para a Ana ajustar o design.
 
+**Exceção nas melhorias (seção 7):** para ir mais rápido, a Ana decidiu (14/12/2026) que as telas das melhorias são
+feitas direto no código, seguindo o estilo do design atual (cores, tipografia, componentes e espaçamentos), e o
+design é atualizado depois, pela Ana, numa revisão geral. O agente pode mudar o front quando precisar, e tirar o que
+não fizer sentido, para tudo funcionar direito. Cada tela nova, mudada ou tirada entra nas pendências, para a Ana
+ajustar o artefato.
+
 ### 2.9 Requisitos sempre em dia
 
 Mudou um comportamento? Atualize `docs/requisitos.md` na mesma branch. Não crie requisito novo sem a Ana concordar.
@@ -241,6 +247,7 @@ pede cadastro nem chave.
 | Wikidata                   | Ficha do lugar                      | CC0                                                                                      |
 | Wikipedia e Commons        | Guia do lugar e fotos               | CC BY-SA 4.0 no texto; autor e licença de cada foto; User-Agent com contato               |
 | MET Norway                 | Clima e céu                         | NLOD 2.0 e CC BY 4.0; User-Agent com contato; até 4 casas na coordenada; `Expires`         |
+| BigDataCloud (cliente)     | bairro e cidade fora da cobertura   | só no navegador, só com a posição atual do aparelho; sem crédito; sem usar o nome dela     |
 
 As gerais:
 
@@ -282,6 +289,7 @@ O que foi descoberto num passo e precisa ser feito em outro. Ao concluir um item
 
 | Onde | Pendência | Descoberta em |
 | --- | --- | --- |
+| Ana, design | Ajustar o design ao M3: sai a tela "Ainda não chegamos aí" (`ForaRegiao`), que bloqueava o app fora de Campo Grande; no lugar, um aviso que não bloqueia no topo do chat ("O app ainda não cobre São Paulo. Por enquanto, só Campo Grande (MS). Toque em Mudar para escolher um ponto lá."). A pílula ganha textos novos: "Você está perto de **Praça das Araras**" (Campo Grande), "Você está em **Bela Vista, São Paulo**" (fora) e "Saindo de perto de **UFMS**" (local escolhido à mão). O "De onde você sai?" ganha o campo "Digite um lugar conhecido" com a lista de resultados, acima do ponto marcado. | M3 |
 | Ana, design | Ajustar o design ao M1.1: sai o contador "Pergunta N de 2" (fica a pergunta com as opções e, se for sobre chuva, o ícone), e um dado reaproveitado de um pedido anterior aparece numa linha ("Usei a previsão da resposta anterior, consultada às 10h05"), sem o bloco de compras; o texto do agente pode ter nomes de lugar em negrito. | M1.1 |
 | P11 | Depois do deploy do M1.1, conferir no log da Lambda do agente o evento `uso_do_modelo`: `lidosDoCache` acima de zero nos pedidos com várias chamadas e o número de chamadas por pedido. Registrar os números reais no M1.1. | M1.1 |
 | Ana, design | Ajustar o design ao que o código não tem como mostrar: endereço na localização e no ponto marcado (não há serviço de endereço; a tela diz "sua localização atual", "ponto marcado no mapa" ou o nome dito no chat), bairro nas opções de lugar com o mesmo nome, passos ao vivo no "Montando seu rolê" (a api só devolve o fim) e botão "Tentar o clima de novo". | P10 |
@@ -478,7 +486,8 @@ Passos combinados com a Ana depois do primeiro deploy (P11), a partir dos testes
 - um passo por vez, só quando a Ana pedir; ao terminar, resumo e espera da revisão (2.3);
 - nenhum comando que fale com a AWS: o deploy de cada melhoria é **só da Ana** (2.4);
 - termos de uso lidos antes de integrar qualquer fonte nova (2.6);
-- o design ajustado antes do código das telas (2.8);
+- as telas feitas direto no código, no estilo do design atual, e o design atualizado depois pela Ana (exceção da
+  2.8); cada tela nova ou mudada entra nas pendências;
 - requisitos atualizados na mesma branch; os requisitos novos abaixo já têm o acordo da Ana (2.9).
 
 O `apps/web/public/config.json` com os valores da AWS fica só no computador da Ana e nunca entra num commit.
@@ -489,8 +498,8 @@ O `apps/web/public/config.json` com os valores da AWS fica só no computador da 
 | --- | --- | --- | --- |
 | M1 · Ajustes do prompt de compras | feito | PR #16, no ar | — |
 | M1.1 · Memória das compras na conversa | feito | `feat/m1-1-memoria-compras`, no ar | PR |
-| M2 · Design das melhorias | não começado | — | — |
-| M3 · Localização automática, busca e local lembrado | não começado | — | — |
+| M2 · Design das melhorias | depois do código | — | a Ana atualiza o artefato com as telas de M3 a M6 |
+| M3 · Localização automática, busca e local lembrado | feito | `feat/m3-localizacao`, no ar | PR |
 | M4 · Endereço e Google Maps no cartão | não começado | — | — |
 | M5 · Foto real grátis no cartão | não começado | — | — |
 | M6 · Meus lugares | não começado | — | — |
@@ -565,7 +574,9 @@ O `apps/web/public/config.json` com os valores da AWS fica só no computador da 
 ### M2 · Design das melhorias
 
 - **Quem faz:** Ana, com o Claude no chat de design. O código não muda neste passo.
-- **Objetivo:** o design cobre as telas de M3 a M6 antes do código (regra 2.8).
+- **Quando:** depois do código de M3 a M6, pela exceção da regra 2.8 nas melhorias. As telas são feitas primeiro no
+  código, no estilo do design atual, e a Ana atualiza o artefato a partir delas e das pendências.
+- **Objetivo:** o design passa a cobrir as telas de M3 a M6.
 - **O que o design precisa ter:**
   - a tela principal fora da cobertura: a posição real no mapa e um aviso que não bloqueia;
   - a busca por nome e o "último local" no Mudar localização;
@@ -597,7 +608,7 @@ O `apps/web/public/config.json` com os valores da AWS fica só no computador da 
 - **Regras do passo:** ler os termos do serviço de geocodificação antes de integrar (2.6). Requisitos: localização
   automática também fora da cobertura (muda o RF-17), local lembrado só no aparelho (muda o RNF-06; nunca no
   servidor) e busca por nome na tela. Deploy: só a Ana.
-- **Pronto quando:** testes verdes, capturas a 1280 px e a 390 px batendo com o design, e o site abrindo direto na
+- **Pronto quando:** testes verdes, capturas a 1280 px e a 390 px no estilo do design atual, e o site abrindo direto na
   posição real, dentro e fora de Campo Grande.
 
 ### M4 · Endereço e Google Maps no cartão
@@ -646,7 +657,7 @@ O `apps/web/public/config.json` com os valores da AWS fica só no computador da 
 - **Regras do passo:** só a Lambda da API do buyer acessa a tabela; DynamoDB só com mocks ou o DynamoDB Local nos
   testes. Requisito novo: Meus lugares. Deploy: só a Ana.
 - **Pronto quando:** testes cobrem `401` sem token e o `404` ao tentar ler ou apagar o lugar de outra pessoa;
-  capturas batendo com o design.
+  capturas no estilo do design atual.
 
 ## 8. Futuro
 

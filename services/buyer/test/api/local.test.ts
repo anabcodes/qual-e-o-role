@@ -31,6 +31,28 @@ describe('servidor local', () => {
       pathParameters: { id: 'abc-1' },
     });
     expect(rotaLocal('POST', '/tarefas')).toEqual({ routeKey: 'POST /tarefas' });
+    expect(rotaLocal('GET', '/lugares/perto?lat=1&lon=2')).toEqual({
+      routeKey: 'GET /lugares/perto',
+    });
+  });
+
+  it('repassa a consulta da URL para a api (M3)', async () => {
+    const api = vi.fn<(evento: EventoHttp) => Promise<RespostaHttp>>(() =>
+      Promise.resolve({ statusCode: 200, headers: {}, body: '{}' }),
+    );
+    const servidor = servidorLocal({ api, login: loginLocal('senha-local-1'), origem: ORIGEM });
+    await servidor({
+      metodo: 'GET',
+      caminho: '/lugares/localizar',
+      consulta: { nome: 'UFMS' },
+      cabecalhos: {},
+      corpo: '',
+    });
+    expect(api).toHaveBeenCalledWith({
+      routeKey: 'GET /lugares/localizar',
+      headers: {},
+      queryStringParameters: { nome: 'UFMS' },
+    });
   });
 
   it('libera o CORS só para o site local, atende o login e repassa o resto', async () => {

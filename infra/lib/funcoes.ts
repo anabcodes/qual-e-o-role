@@ -103,9 +103,12 @@ export class Funcoes extends Construct {
         TABELA_ORCAMENTO: dados.orcamento.tableName,
         FUNCAO_AGENTE: this.buyerAgente.functionName,
         CHAVE_CARTEIRA_ID: carteira.chave.keyId,
+        BUCKET_CIDADES: dados.cidades.bucketName,
       },
     });
     dados.tarefas.grantReadWriteData(this.buyerApi);
+    // Os arquivos de cidade, para dar nome à posição e procurar lugares pelo nome (M3).
+    dados.cidades.grantRead(this.buyerApi);
     dados.orcamento.grantReadWriteData(this.buyerApi);
     this.buyerAgente.grantInvoke(this.buyerApi);
     // Só a chave pública, para mostrar o endereço da carteira nas Opções avançadas.
@@ -125,9 +128,10 @@ export class Funcoes extends Construct {
     }
 
     // `grantRead` do bucket libera os objetos dele (`/*`) e as ações `s3:GetObject*` e `s3:List*`.
-    if (this.buyerAgente.role) {
-      const bucketId = Stack.of(this).getLogicalId(dados.cidades.node.defaultChild as never);
-      Validations.of(this.buyerAgente.role).acknowledge(
+    const bucketId = Stack.of(this).getLogicalId(dados.cidades.node.defaultChild as never);
+    for (const role of [this.buyerAgente.role, this.buyerApi.role]) {
+      if (!role) continue;
+      Validations.of(role).acknowledge(
         {
           id: `AwsSolutions-IAM5[Resource::<${Stack.of(this).resolve(bucketId) as string}.Arn>/*]`,
           reason: 'Leitura dos arquivos de cidade: só os objetos deste bucket.',

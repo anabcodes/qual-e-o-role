@@ -1080,13 +1080,15 @@ p {
   font-size: 13px;
   color: var(--texto-2);
 }
+/* A folha de baixo muda de altura com a busca (M3): o zoom e o crédito do mapa ficam no alto,
+   abaixo do título, sempre visíveis. */
 .mudar-local .mapa-zoom {
-  top: auto;
-  bottom: 280px;
+  top: 88px;
 }
-/* O crédito do mapa fica visível acima da folha de baixo. */
 .mudar-local .maplibregl-ctrl-bottom-right {
-  bottom: 226px;
+  top: 84px;
+  bottom: auto;
+  right: 60px;
 }
 .folha {
   position: absolute;
@@ -1114,46 +1116,38 @@ p {
   font-size: 17px;
   font-weight: 600;
 }
-
-/* Fora da região */
-.fora {
-  min-height: 100vh;
+.busca-local {
   display: flex;
   flex-direction: column;
+  gap: 6px;
 }
-.fora .cabecalho {
-  border-bottom: 0;
+.busca-local-opcoes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 168px;
+  overflow-y: auto;
+  border: 1px solid var(--borda-2);
+  border-radius: 14px;
 }
-.fora-corpo {
-  flex: 1;
+.busca-local-opcoes li + li {
+  border-top: 1px solid var(--borda-2);
+}
+.busca-local-opcao {
+  width: 100%;
+  min-height: 48px;
+  padding: 8px 14px;
+  border: 0;
+  background: transparent;
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  gap: 24px;
-  padding: 24px 24px 40px;
-  max-width: 440px;
-  margin: 0 auto;
+  align-items: flex-start;
+  gap: 2px;
+  text-align: left;
 }
-.fora-corpo svg {
-  align-self: center;
-}
-.fora-texto {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  text-align: center;
-}
-.fora-texto h1 {
-  font-size: 30px;
-  line-height: 1.1;
-}
-.fora-texto p {
-  color: var(--texto-2);
-}
-.fora-botoes {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+.busca-local-opcao:hover,
+.busca-local-opcao:focus-visible {
+  background: var(--fundo);
 }
 
 /* Opções avançadas */

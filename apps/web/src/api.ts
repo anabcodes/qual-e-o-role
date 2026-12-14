@@ -27,11 +27,27 @@ export interface PedidoDeTarefa {
   anteriores?: string[];
 }
 
+/** O lugar conhecido mais perto de uma posição, para a pílula ("perto de …", M3). */
+export interface LugarPerto {
+  nome: string;
+  tipo: string;
+  distanciaKm: number;
+}
+
+/** Um lugar achado pelo nome no Mudar localização (M3). */
+export interface LugarAchado extends Posicao {
+  id: string;
+  nome: string;
+  tipo: string;
+}
+
 export interface ApiDoBuyer {
   iniciarTarefa(pedido: PedidoDeTarefa): Promise<string>;
   lerTarefa(id: string): Promise<Tarefa>;
   lerConfig(): Promise<ConfigDoBuyer>;
   definirTeto(teto: string): Promise<void>;
+  lugarPerto(posicao: Posicao): Promise<LugarPerto | null>;
+  localizar(nome: string): Promise<LugarAchado[]>;
 }
 
 /** O cliente da api do buyer (contrato do P9), sempre com o token de acesso. */
@@ -75,6 +91,22 @@ export function criarApi(
     lerConfig: () => chamar<ConfigDoBuyer>('GET', '/config'),
     async definirTeto(teto) {
       await chamar('PUT', '/config/teto', { teto });
+    },
+    async lugarPerto({ lat, lon }) {
+      const consulta = new URLSearchParams({ lat: String(lat), lon: String(lon) });
+      const { lugar } = await chamar<{ lugar: LugarPerto | null }>(
+        'GET',
+        `/lugares/perto?${consulta.toString()}`,
+      );
+      return lugar;
+    },
+    async localizar(nome) {
+      const consulta = new URLSearchParams({ nome });
+      const { opcoes } = await chamar<{ opcoes: LugarAchado[] }>(
+        'GET',
+        `/lugares/localizar?${consulta.toString()}`,
+      );
+      return opcoes;
     },
   };
 }

@@ -1,13 +1,14 @@
 import { useCallback, useMemo, useState } from 'react';
 import type { ApiDoBuyer } from '../api.js';
 import { type Envio, useConversa } from '../conversa.js';
-import { useLocalizacao } from '../localizacao.js';
+import { type Geocodificar, geocodificador } from '../geocodificacao.js';
+import { useLocalizacao, useNomeDoLocal } from '../localizacao.js';
 import { useTelaLarga } from '../telaLarga.js';
 import type { Posicao, Resposta } from '../tipos.js';
 import { BotaoDeOpcoes, Localizacao, Logo } from './Cabecalho.js';
 import { CampoDeMensagem } from './CampoDeMensagem.js';
 import { Conversa } from './Conversa.js';
-import { ForaRegiao } from './ForaRegiao.js';
+import { AvisoForaDaRegiao } from './ForaRegiao.js';
 import { Inicio } from './Inicio.js';
 import type { PinoDoMapa } from './Mapa.js';
 import { Mapa } from './MapaSobDemanda.js';
@@ -20,6 +21,8 @@ export function mensagemDePartida(lugar: string): string {
   return `Vou sair de perto de: ${lugar}`;
 }
 
+const GEOCODIFICAR_PADRAO = geocodificador();
+
 function pinosDe(resposta: Resposta | undefined): PinoDoMapa[] {
   return (resposta?.lugares ?? []).map(({ id, nome, lat, lon }) => ({ id, nome, lat, lon }));
 }
@@ -29,14 +32,22 @@ export function Principal({
   geolocalizacao,
   aoSair,
   intervaloMs,
+  geocodificar = GEOCODIFICAR_PADRAO,
+  armazenamento,
 }: {
   api: ApiDoBuyer;
   geolocalizacao?: Geolocation | undefined;
+  /** Bairro e cidade da posição do aparelho, fora da cobertura (M3). */
+  geocodificar?: Geocodificar;
+  /** Onde o local escolhido à mão fica guardado (M3); os testes passam um falso. */
+  armazenamento?: Storage;
   aoSair: () => void;
   /** Intervalo entre as consultas da tarefa (os testes usam um menor). */
   intervaloMs?: number;
 }) {
-  const local = useLocalizacao(geolocalizacao);
+  const local = useLocalizacao(geolocalizacao, armazenamento);
+  const nomeDoLocal = useNomeDoLocal(local.estado, api, geocodificar);
+  const foraDaCobertura = local.estado.tipo === 'pronta' && !local.estado.coberta;
   const larga = useTelaLarga();
   const [opcoesAbertas, setOpcoesAbertas] = useState(false);
   const [mudandoLocal, setMudandoLocal] = useState(false);
@@ -79,7 +90,7 @@ export function Principal({
       ?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }, []);
 
-  const semPosicao = local.estado.tipo === 'negada' && posicao === undefined;
+  const semPosicao = local.estado.tipo === 'negada';
   const enviar = (texto: string, mensagem = texto) => {
     void conversa.enviar({ texto, mensagem: semPosicao ? mensagemDePartida(mensagem) : mensagem });
   };
@@ -104,20 +115,15 @@ export function Principal({
           setMudandoLocal(false);
         }}
         aoMarcar={marcar}
+        aoBuscar={(nome) => api.localizar(nome)}
+        aoEscolherLugar={(lugar) => {
+          local.definir({ lat: lugar.lat, lon: lugar.lon }, 'nome', lugar.nome);
+          setMudandoLocal(false);
+        }}
         aoUsarLocalizacao={() => {
           local.pedir();
           setMudandoLocal(false);
         }}
-      />
-    );
-  }
-  if (local.estado.tipo === 'fora') {
-    return (
-      <ForaRegiao
-        aoEscolherPonto={() => {
-          setMudandoLocal(true);
-        }}
-        aoTentarDeNovo={local.pedir}
       />
     );
   }
@@ -142,6 +148,7 @@ export function Principal({
         <div className="cabecalho-meio so-largo">
           <Localizacao
             estado={local.estado}
+            local={nomeDoLocal}
             aoMudar={() => {
               setMudandoLocal(true);
             }}
@@ -176,6 +183,7 @@ export function Principal({
       <div className="local-estreito so-estreito">
         <Localizacao
           estado={local.estado}
+          local={nomeDoLocal}
           aoMudar={() => {
             setMudandoLocal(true);
           }}
@@ -187,6 +195,7 @@ export function Principal({
       ) : (
         <main className={temConversa ? 'principal' : 'principal principal-inicio'}>
           <div className="coluna">
+            {foraDaCobertura && <AvisoForaDaRegiao cidade={nomeDoLocal.cidade} />}
             {!temConversa && !semPosicao && <Inicio aoEscolher={enviar} />}
             {(temConversa || semPosicao) && (
               <Conversa
