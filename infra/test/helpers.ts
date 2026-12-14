@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { App, Validations } from 'aws-cdk-lib';
@@ -20,8 +20,8 @@ export function configDeTeste(extra: Partial<ConfigDoStack> = {}): ConfigDoStack
 }
 
 /** Um "build" mínimo do site, só para o asset do BucketDeployment existir no teste. */
-export const PASTA_DO_SITE = join(tmpdir(), 'qual-e-o-role-site-de-teste');
-mkdirSync(PASTA_DO_SITE, { recursive: true });
+// Pasta nova e exclusiva a cada execução (mkdtemp), para ninguém plantar arquivos nela.
+export const PASTA_DO_SITE = mkdtempSync(join(tmpdir(), 'qual-e-o-role-site-'));
 writeFileSync(join(PASTA_DO_SITE, 'index.html'), '<!doctype html><title>teste</title>');
 
 /**
