@@ -1486,3 +1486,52 @@ p {
     padding-left: 20px;
   }
 }
+
+/* Meus lugares (M6) */
+.botao-pequeno.salvo {
+  background: var(--amarelo);
+  border-color: var(--amarelo);
+}
+.meus-lugares {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.meu-lugar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 0;
+}
+.meu-lugar + .meu-lugar {
+  border-top: 1px solid var(--fundo-3);
+}
+.meu-lugar-texto {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.meu-lugar-acoes {
+  display: flex;
+  gap: 8px;
+}
+/* No celular, com o "Lista / Mapa" e os dois botões redondos (M6), o nome do app não cabe:
+   fica só a marca, e o nome continua para leitores de tela. */
+@media (max-width: 480px) {
+  .cabecalho:has(.alternar) {
+    gap: 8px;
+  }
+  .cabecalho:has(.alternar) .logo-nome {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+}

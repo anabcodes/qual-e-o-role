@@ -13,6 +13,8 @@ export class Dados extends Construct {
   readonly orcamento: dynamodb.Table;
   /** Cache das respostas da MET Norway e da Wikimedia, conforme os termos (RNF-04). */
   readonly cache: dynamodb.Table;
+  /** Meus lugares (M6): os lugares salvos de cada pessoa, sem prazo. Só a api do buyer acessa. */
+  readonly meusLugares: dynamodb.Table;
   /** Arquivos de cidade gerados a partir do Overture Maps (RF-17). */
   readonly cidades: s3.Bucket;
 
@@ -23,6 +25,8 @@ export class Dados extends Construct {
     this.orcamento = this.tabela('Orcamento', { reter: true });
     // O cache se refaz sozinho: pode sumir junto com o stack.
     this.cache = this.tabela('Cache', { ttl: 'expiraEm', reter: false });
+    // O que a pessoa salvou não pode sumir num `cdk destroy` por engano.
+    this.meusLugares = this.tabela('MeusLugares', { reter: true });
 
     this.cidades = new s3.Bucket(this, 'Cidades', {
       blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,

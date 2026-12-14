@@ -6,8 +6,9 @@ import { compradasQueValem } from '../agente/memoria.js';
 import { ESQUEMA_DO_PEDIDO, ID_DA_TAREFA } from '../agente/pedido.js';
 import type { PedidoDaTarefa, Resposta } from '../agente/tarefa.js';
 import { type RepositorioDeTarefas, VALIDADE_DA_TAREFA_DIAS } from '../agente/tarefas.js';
-import { localizarPorNome, lugarMaisPerto } from '../lugares/busca.js';
+import { localizarPorNome, lugarMaisPerto, lugarPorId } from '../lugares/busca.js';
 import { type Cidade, cidadeQueCobre } from '../lugares/cidade.js';
+import { LIMITE_DE_LUGARES, type RepositorioDeLugaresSalvos } from '../lugares/salvos.js';
 import type { Autenticar } from './autenticacao.js';
 
 /** O que a api usa do evento do API Gateway (HTTP API, formato 2.0). */
@@ -37,6 +38,8 @@ export interface DependenciasDaApi {
   enderecoDaCarteira: () => Promise<string>;
   /** Os arquivos das cidades cobertas, para dar nome à posição e procurar lugares (M3). */
   cidades: () => Promise<readonly Cidade[]>;
+  /** Meus lugares (M6): só esta Lambda acessa a tabela. */
+  salvos: RepositorioDeLugaresSalvos;
   agora?: () => Date;
   novoId?: () => string;
 }
@@ -59,6 +62,10 @@ const ESQUEMA_DA_POSICAO = z.strictObject({
   lon: z.coerce.number().min(-180).max(180),
 });
 const ESQUEMA_DO_NOME = z.strictObject({ nome: z.string().trim().min(3).max(120) });
+/** O id do lugar no Overture (GERS): letras, números e hífens. */
+const ID_DO_LUGAR = z.string().regex(/^[A-Za-z0-9-]{1,64}$/);
+/** Salvar não leva corpo: os dados do lugar vêm do arquivo da cidade, nunca do navegador. */
+const ESQUEMA_DE_SALVAR = z.union([z.undefined(), z.strictObject({})]);
 
 function json(statusCode: number, corpo: unknown): RespostaHttp {
   return {
@@ -245,6 +252,47 @@ export function criarApiDoBuyer(dependencias: DependenciasDaApi) {
         // Vale para os próximos pedidos; as tarefas abertas mantêm o teto que copiaram.
         await dependencias.orcamento.definirTeto(unidades);
         return json(200, { teto: usdc(unidades) });
+      }
+
+      case 'GET /meus-lugares': {
+        // A consulta usa só o `sub` do token: a pessoa nunca alcança os lugares de outra.
+        return json(200, { lugares: await dependencias.salvos.listar(pessoa.id) });
+      }
+
+      case 'PUT /meus-lugares/{lugarId}': {
+        const lugarId = ID_DO_LUGAR.safeParse(evento.pathParameters?.lugarId);
+        if (!lugarId.success) return erro(404, 'Lugar não encontrado.');
+        if (!ESQUEMA_DE_SALVAR.safeParse(lerCorpo(evento)).success) {
+          return erro(400, 'Pedido inválido.');
+        }
+        const lugar = lugarPorId(await dependencias.cidades(), lugarId.data);
+        if (!lugar) return erro(404, 'Lugar não encontrado.');
+        const salvo = {
+          id: lugar.id,
+          nome: lugar.nome,
+          tipo: lugar.nomeDoTipo,
+          lat: lugar.lat,
+          lon: lugar.lon,
+          ...(lugar.endereco !== undefined && { endereco: lugar.endereco }),
+          salvoEm: agora().toISOString(),
+        };
+        const resultado = await dependencias.salvos.salvar(pessoa.id, salvo);
+        if (resultado === 'cheio') {
+          return erro(
+            409,
+            `Você já tem ${String(LIMITE_DE_LUGARES)} lugares salvos. Remova algum para salvar outro.`,
+          );
+        }
+        return json(200, { lugar: salvo });
+      }
+
+      case 'DELETE /meus-lugares/{lugarId}': {
+        const lugarId = ID_DO_LUGAR.safeParse(evento.pathParameters?.lugarId);
+        // Só apaga na própria conta: o lugar de outra pessoa conta como inexistente.
+        const removido =
+          lugarId.success && (await dependencias.salvos.remover(pessoa.id, lugarId.data));
+        if (!removido) return erro(404, 'Lugar não encontrado.');
+        return json(200, { removido: lugarId.data });
       }
 
       default:

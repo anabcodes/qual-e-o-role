@@ -1,4 +1,4 @@
-import type { ConfigDoBuyer, FalaDoHistorico, Posicao, Tarefa } from './tipos.js';
+import type { ConfigDoBuyer, FalaDoHistorico, LugarSalvo, Posicao, Tarefa } from './tipos.js';
 
 /** A api respondeu com erro. 401 quer dizer que a sessão acabou. */
 export class ErroDaApi extends Error {
@@ -48,6 +48,11 @@ export interface ApiDoBuyer {
   definirTeto(teto: string): Promise<void>;
   lugarPerto(posicao: Posicao): Promise<LugarPerto | null>;
   localizar(nome: string): Promise<LugarAchado[]>;
+  /** Meus lugares (M6), na conta da pessoa. */
+  meusLugares(): Promise<LugarSalvo[]>;
+  /** Salva pelo id: a api lê os dados do lugar no arquivo da cidade. */
+  salvarLugar(id: string): Promise<LugarSalvo>;
+  removerLugar(id: string): Promise<void>;
 }
 
 /** O cliente da api do buyer (contrato do P9), sempre com o token de acesso. */
@@ -107,6 +112,20 @@ export function criarApi(
         `/lugares/localizar?${consulta.toString()}`,
       );
       return opcoes;
+    },
+    async meusLugares() {
+      const { lugares } = await chamar<{ lugares: LugarSalvo[] }>('GET', '/meus-lugares');
+      return lugares;
+    },
+    async salvarLugar(id) {
+      const { lugar } = await chamar<{ lugar: LugarSalvo }>(
+        'PUT',
+        `/meus-lugares/${encodeURIComponent(id)}`,
+      );
+      return lugar;
+    },
+    async removerLugar(id) {
+      await chamar('DELETE', `/meus-lugares/${encodeURIComponent(id)}`);
     },
   };
 }

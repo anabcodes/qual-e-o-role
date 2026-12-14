@@ -22,6 +22,7 @@ import { BedrockModel } from '@strands-agents/sdk/models/bedrock';
 import { catalogoDoSeller } from '../src/agente/lambda.js';
 import { executarTarefa } from '../src/agente/tarefa.js';
 import { TarefasEmMemoria } from '../src/agente/tarefas.js';
+import { LugaresSalvosEmMemoria } from '../src/lugares/salvos.js';
 import { criarApiDoBuyer } from '../src/api/app.js';
 import { loginLocal, servidorLocal } from '../src/api/local.js';
 import { comprar } from '../src/carteira/compra.js';
@@ -81,6 +82,8 @@ const api = criarApiDoBuyer({
   orcamento,
   enderecoDaCarteira: async () => (await daCarteira()).address,
   cidades: () => cidades,
+  // Meus lugares no servidor local ficam só na memória: somem quando ele para.
+  salvos: new LugaresSalvosEmMemoria(),
   iniciarAgente: (pedido) => {
     // Como a invocação assíncrona da Lambda: a api responde 202 e o agente roda em seguida.
     void executarTarefa(pedido, {

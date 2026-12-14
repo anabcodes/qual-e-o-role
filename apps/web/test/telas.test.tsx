@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { SemConexao } from '../src/api.js';
+import { ErroDaApi, SemConexao } from '../src/api.js';
 import { App } from '../src/App.js';
 import { ErroDeLogin } from '../src/autenticacao.js';
 import { Login, regrasDaSenha } from '../src/componentes/Login.js';
@@ -506,6 +506,89 @@ describe('localização', () => {
     expect(geo.consultas).toBe(1);
     expect(armazenamento.getItem(CHAVE_DO_LOCAL)).toBeNull();
     await screen.findByText(/O app ainda não cobre/);
+  });
+});
+
+describe('Meus lugares (M6)', () => {
+  async function pedirLugares(api: ReturnType<typeof apiFalsa>) {
+    const { aoSair } = abrir(api);
+    fireEvent.change(screen.getByLabelText('Sua mensagem'), { target: { value: 'parque' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar' }));
+    await screen.findByText('Separei 3 lugares perto de você.');
+    return { aoSair, morada: screen.getByRole('article', { name: '2. Morada dos Baís' }) };
+  }
+
+  it('salva pelo cartão, mostra na tela Meus lugares e remove', async () => {
+    const api = apiFalsa([RESULTADO]);
+    const { morada } = await pedirLugares(api);
+    fireEvent.click(await within(morada).findByRole('button', { name: 'Salvar Morada dos Baís' }));
+    const salvo = await within(morada).findByRole('button', {
+      name: 'Morada dos Baís está em Meus lugares',
+    });
+    expect(salvo.getAttribute('aria-pressed')).toBe('true');
+    expect(api.salvarLugar).toHaveBeenCalledWith('b');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Meus lugares' }));
+    const tela = screen.getByRole('dialog', { name: 'Meus lugares' });
+    const lista = within(tela).getByRole('list', { name: 'Lugares salvos' });
+    within(lista).getByText('Morada dos Baís');
+    within(lista).getByText('Av. Noroeste, 5140');
+    expect(
+      within(lista)
+        .getByRole('link', { name: 'Ver Morada dos Baís no Google Maps' })
+        .getAttribute('href'),
+    ).toMatch(/^https:\/\/www\.google\.com\/maps\/search\//);
+    fireEvent.click(
+      within(lista).getByRole('button', { name: 'Remover Morada dos Baís dos meus lugares' }),
+    );
+    await within(tela).findByText(/Você ainda não salvou nenhum lugar/);
+    expect(api.removerLugar).toHaveBeenCalledWith('b');
+    fireEvent.click(within(tela).getByRole('button', { name: 'Fechar' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    within(morada).getByRole('button', { name: 'Salvar Morada dos Baís' });
+  });
+
+  it('tocar em Salvo tira da lista; o Esc fecha a tela', async () => {
+    const api = apiFalsa([RESULTADO]);
+    const { morada } = await pedirLugares(api);
+    fireEvent.click(await within(morada).findByRole('button', { name: 'Salvar Morada dos Baís' }));
+    fireEvent.click(
+      await within(morada).findByRole('button', { name: 'Morada dos Baís está em Meus lugares' }),
+    );
+    await within(morada).findByRole('button', { name: 'Salvar Morada dos Baís' });
+    expect(api.removerLugar).toHaveBeenCalledWith('b');
+    fireEvent.click(screen.getByRole('button', { name: 'Meus lugares' }));
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('avisa quando não consegue salvar e volta ao login quando a sessão acaba', async () => {
+    const api = apiFalsa([RESULTADO]);
+    api.salvarLugar.mockRejectedValueOnce(
+      new ErroDaApi(409, 'Você já tem 200 lugares salvos. Remova algum para salvar outro.'),
+    );
+    const { morada, aoSair } = await pedirLugares(api);
+    fireEvent.click(await within(morada).findByRole('button', { name: 'Salvar Morada dos Baís' }));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/Remova algum/);
+
+    api.salvarLugar.mockRejectedValueOnce(new ErroDaApi(401, 'Faça login'));
+    fireEvent.click(within(morada).getByRole('button', { name: 'Salvar Morada dos Baís' }));
+    await waitFor(() => {
+      expect(aoSair).toHaveBeenCalled();
+    });
+  });
+
+  it('se a lista não abre, avisa na tela e tenta de novo', async () => {
+    const api = apiFalsa();
+    api.meusLugares.mockRejectedValueOnce(new SemConexao());
+    abrir(api);
+    fireEvent.click(screen.getByRole('button', { name: 'Meus lugares' }));
+    const tela = screen.getByRole('dialog', { name: 'Meus lugares' });
+    await within(tela).findByText(/Não consegui abrir seus lugares agora/);
+    // O erro de abrir a lista não aparece no chat.
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    fireEvent.click(within(tela).getByRole('button', { name: 'Tentar de novo' }));
+    await within(tela).findByText(/Você ainda não salvou nenhum lugar/);
   });
 });
 

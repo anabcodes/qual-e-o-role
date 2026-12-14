@@ -30,6 +30,9 @@ export const ROTAS_BUYER = [
   { metodo: apigw.HttpMethod.PUT, caminho: '/config/teto' },
   { metodo: apigw.HttpMethod.GET, caminho: '/lugares/perto' },
   { metodo: apigw.HttpMethod.GET, caminho: '/lugares/localizar' },
+  { metodo: apigw.HttpMethod.GET, caminho: '/meus-lugares' },
+  { metodo: apigw.HttpMethod.PUT, caminho: '/meus-lugares/{lugarId}' },
+  { metodo: apigw.HttpMethod.DELETE, caminho: '/meus-lugares/{lugarId}' },
 ] as const;
 
 export class Api extends Construct {
@@ -46,6 +49,7 @@ export class Api extends Construct {
           apigw.CorsHttpMethod.GET,
           apigw.CorsHttpMethod.POST,
           apigw.CorsHttpMethod.PUT,
+          apigw.CorsHttpMethod.DELETE,
         ],
         allowHeaders: ['authorization', 'content-type', 'payment-signature', 'x-payment'],
         exposeHeaders: ['payment-required', 'payment-response', 'x-payment-response'],

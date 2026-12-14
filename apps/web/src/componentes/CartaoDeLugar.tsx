@@ -1,9 +1,10 @@
 import { dadoComprado, distancia } from '../formatos.js';
 import { verNoMaps } from '../maps.js';
+import { useContextoMeusLugares } from '../meusLugares.js';
 import type { Ficha, Foto, Guia, LugarDaResposta } from '../tipos.js';
 import { Clima } from './Clima.js';
 import { Creditos, linkSeguro } from './Creditos.js';
-import { IconeMapa, IconeRelogio } from './Icones.js';
+import { IconeEstrela, IconeMapa, IconeRelogio } from './Icones.js';
 
 interface PropsDoCartao {
   lugar: LugarDaResposta;
@@ -150,10 +151,31 @@ function SecaoDoGuia({ dado, nome, preco }: { dado: unknown; nome: string; preco
   );
 }
 
-/** "Ver no Maps", pelo Maps URLs do Google (M4). Abre numa aba nova. */
+/** "Salvar" em Meus lugares (M6). Tocar de novo tira da lista. */
+function BotaoSalvar({ lugar }: { lugar: LugarDaResposta }) {
+  const meus = useContextoMeusLugares();
+  if (!meus) return null;
+  const salvo = meus.salvos.has(lugar.id);
+  return (
+    <button
+      type="button"
+      className={salvo ? 'botao-secundario botao-pequeno salvo' : 'botao-secundario botao-pequeno'}
+      aria-pressed={salvo}
+      aria-label={salvo ? `${lugar.nome} está em Meus lugares` : `Salvar ${lugar.nome}`}
+      disabled={meus.ocupados.has(lugar.id) || meus.lugares === undefined}
+      onClick={() => void meus.alternar(lugar.id)}
+    >
+      <IconeEstrela tamanho={15} />
+      {salvo ? 'Salvo' : 'Salvar'}
+    </button>
+  );
+}
+
+/** "Ver no Maps", pelo Maps URLs do Google (M4), e o "Salvar" (M6). */
 export function LinksDoMaps({ lugar }: { lugar: LugarDaResposta }) {
   return (
     <div className="links-do-maps">
+      <BotaoSalvar lugar={lugar} />
       <a
         className="botao-secundario botao-pequeno"
         href={verNoMaps(lugar)}
