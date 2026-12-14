@@ -18,9 +18,9 @@ categorias e atalhos clicáveis, e mostra os lugares em cartões e no mapa.
 | --- | --- |
 | RF-01 | A pessoa pode começar a conversa por onde quiser, com texto livre a qualquer momento, como "quero praticar esporte", "me surpreenda" ou "não sei o que quero". |
 | RF-02 | O agente deve tirar da conversa o contexto do pedido: **quando** (agora, daqui a pouco, hoje à noite, outro dia), **quem vai** (sozinho, casal, amigos, família com crianças), **quantas pessoas** e **como vai** (a pé, bicicleta, carro). |
-| RF-03 | Com a localização e mais uma informação (por exemplo, o tipo de rolê ou só "perto de mim"), o agente já deve recomendar. O que faltar segue um padrão (agora, a pé), dito na resposta, e a recomendação melhora conforme a pessoa conta mais. |
-| RF-04 | O agente pergunta só quando a falta impede uma resposta útil, com no máximo 2 perguntas por pedido. |
-| RF-05 | Cada pergunta do agente deve vir com opções clicáveis, além do texto livre. Exemplo: "Que tipo de rolê você quer?" com Comer, Esporte, Cultura, Ar livre, Noite e Com crianças. |
+| RF-03 | Com a localização, o agente já recomenda na primeira resposta, mesmo com pouca informação (por exemplo, "quero passear" ou só "perto de mim"). O que faltar segue um padrão (agora, a pé), dito na resposta só para os lugares que vieram da busca com esse padrão, e a recomendação melhora conforme a pessoa conta mais. |
+| RF-04 | O agente recomenda antes de perguntar e faz no máximo 1 pergunta por pedido. Antes de recomendar, ele só pergunta quando não sabe de onde a pessoa sai, quando o nome dito tem vários lugares ou, num pedido ao ar livre, quando o Clima prevê chuva (esperar, coberto ou ir mesmo assim); a resposta da pessoa já leva às recomendações. Ele não pergunta com quem a pessoa vai, quantas pessoas são, o horário nem o modo. Depois de recomendar, pode terminar com uma pergunta para afinar, que aparece abaixo dos lugares. |
+| RF-05 | Cada pergunta do agente deve vir com opções clicáveis, além do texto livre; se o modelo escrever a pergunta só no texto, o código pede que ele a refaça com as opções. Exemplo: "Que tipo de rolê você quer?" com Comer, Esporte, Cultura, Ar livre, Noite e Com crianças. |
 
 ### Tela do chat
 

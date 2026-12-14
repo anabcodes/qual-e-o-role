@@ -126,6 +126,27 @@ export function RespostaDoAgente({
   const deChuva = pergunta !== undefined && /chuv/i.test(pergunta.texto);
   // Quando o texto é a própria pergunta, ele aparece uma vez só, dentro do bloco da pergunta.
   const textoSolto = resposta.texto !== '' && resposta.texto !== pergunta?.texto;
+  // Depois de recomendar, a pergunta para afinar a busca aparece abaixo dos cartões.
+  const depoisDosLugares = resposta.lugares.length > 0;
+  const blocoDaPergunta = pergunta && (
+    <div className={deChuva ? 'pergunta pergunta-chuva' : 'pergunta'}>
+      {deChuva && (
+        <span className="pergunta-rotulo">
+          <IconeNuvem tamanho={18} />
+        </span>
+      )}
+      <p className="pergunta-texto">
+        <TextoDoAgente texto={pergunta.texto} />
+      </p>
+      <Opcoes
+        opcoes={pergunta.opcoes}
+        escolhida={escolhida}
+        ativa={ativa}
+        aoResponder={aoResponder}
+      />
+      {ativa && <p className="suave pequeno">Ou escreva do seu jeito aí embaixo.</p>}
+    </div>
+  );
   const houveCompra = resposta.compras.length > 0 || resposta.bloqueios.length > 0;
   return (
     <div className="resposta">
@@ -140,25 +161,7 @@ export function RespostaDoAgente({
           <span>{aviso}</span>
         </div>
       ))}
-      {pergunta && (
-        <div className={deChuva ? 'pergunta pergunta-chuva' : 'pergunta'}>
-          {deChuva && (
-            <span className="pergunta-rotulo">
-              <IconeNuvem tamanho={18} />
-            </span>
-          )}
-          <p className="pergunta-texto">
-            <TextoDoAgente texto={pergunta.texto} />
-          </p>
-          <Opcoes
-            opcoes={pergunta.opcoes}
-            escolhida={escolhida}
-            ativa={ativa}
-            aoResponder={aoResponder}
-          />
-          {ativa && <p className="suave pequeno">Ou escreva do seu jeito aí embaixo.</p>}
-        </div>
-      )}
+      {!depoisDosLugares && blocoDaPergunta}
       {resposta.padroes.length > 0 && (
         <p className="padroes">
           Considerei: {resposta.padroes.join(' · ')}. Se for diferente, é só dizer.
@@ -200,6 +203,7 @@ export function RespostaDoAgente({
           })}
         </div>
       )}
+      {depoisDosLugares && blocoDaPergunta}
       {(houveCompra || resposta.lugares.length > 0) && (
         <Compras resposta={resposta} aoAjustarTeto={aoAjustarTeto} />
       )}

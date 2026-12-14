@@ -475,10 +475,23 @@ describe('conversa', () => {
     const historico = historicoDe(falas);
     expect(historico[1]).toEqual({
       papel: 'agente',
-      texto: 'Com quem você vai?\nOpções: Sozinha | Com amigos',
+      texto:
+        'Vai chover. Prefere esperar ou um lugar coberto?\nOpções: Esperar a chuva | Um lugar coberto',
     });
     expect(historico).toHaveLength(3);
     expect(historico[2]?.texto).toHaveLength(4000);
+    // Depois de recomendar, a pergunta para afinar vai junto com o texto da recomendação.
+    const afinar = historicoDe([
+      {
+        id: '5',
+        papel: 'agente',
+        resposta: respostaVazia({
+          texto: 'Separei 3 lugares.',
+          pergunta: { texto: 'Quer algo mais calmo?', opcoes: ['Sim', 'Não'] },
+        }),
+      },
+    ]);
+    expect(afinar[0]?.texto).toBe('Separei 3 lugares.\nQuer algo mais calmo?\nOpções: Sim | Não');
     const muitas = Array.from({ length: 30 }, (_, i): Fala => ({
       id: String(i),
       papel: 'pessoa',

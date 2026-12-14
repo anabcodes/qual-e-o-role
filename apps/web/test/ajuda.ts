@@ -195,8 +195,11 @@ export const RESULTADO = respostaVazia({
 });
 
 export const PERGUNTA = respostaVazia({
-  texto: 'Com quem você vai?',
-  pergunta: { texto: 'Com quem você vai?', opcoes: ['Sozinha', 'Com amigos'] },
+  texto: 'Vai chover. Prefere esperar ou um lugar coberto?',
+  pergunta: {
+    texto: 'Vai chover. Prefere esperar ou um lugar coberto?',
+    opcoes: ['Esperar a chuva', 'Um lugar coberto'],
+  },
 });
 
 /** Uma api falsa: cada pedido devolve a próxima resposta da fila. */

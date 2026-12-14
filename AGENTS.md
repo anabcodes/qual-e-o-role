@@ -290,6 +290,8 @@ O que foi descoberto num passo e precisa ser feito em outro. Ao concluir um item
 
 | Onde | Pendência | Descoberta em |
 | --- | --- | --- |
+| Ana, design | Ajustar o design ao M7: quando a resposta tem lugares, a pergunta do agente (para afinar a busca) fica abaixo dos cartões, e não acima. | M7 |
+| P11 | Depois do deploy do M7, repetir "quero passear num lugar tranquilo" e um pedido ao ar livre com chuva: lugares já na primeira resposta, nenhuma pergunta sobre companhia ou grupo, uma pergunta só no caso da chuva e a linha "Considerei" batendo com a distância dos lugares. | M7 |
 | Ana, design | Ajustar o design ao M6: botão de estrela "Meus lugares" no cabeçalho, ao lado das Opções avançadas; "Salvar" (estrela) ao lado do "Ver no Maps" no cartão, que vira "Salvo" em amarelo e tira da lista com outro toque; a tela "Meus lugares" (diálogo como o das Opções) com nome, tipo, endereço, "Ver no Maps" e "Remover", e o texto de lista vazia. No celular, quando aparece o "Lista / Mapa", o nome do app sai do cabeçalho e fica só a marca, para os botões caberem. Sem a foto do M5, que foi adiado. | M6 |
 | P11 | Depois do deploy do M6: salvar dois lugares, abrir Meus lugares em outro aparelho (ou navegador) com a mesma conta e ver os dois; remover um; com outra conta convidada, a lista vem vazia. | M6 |
 | Ana, design | Ajustar o design ao M4: o cartão ganha o endereço (abaixo do tipo e da distância) e o botão "Ver no Maps"; a gota selecionada no mapa ganha um balão com o nome, o endereço e o mesmo link. Sem "Como chegar", por decisão da Ana. No celular, tocar na gota mostra o balão e continua no mapa (antes, voltava para a lista). | M4 |
@@ -506,7 +508,8 @@ O `apps/web/public/config.json` com os valores da AWS fica só no computador da 
 | M3 · Localização automática, busca e local lembrado | feito | PR #18, no ar | — |
 | M4 · Endereço e Google Maps no cartão | feito | `feat/m4-endereco-maps`, no ar | PR |
 | M5 · Foto real grátis no cartão | adiado | — | a Ana decidiu (14/12/2026) deixar para depois |
-| M6 · Meus lugares | feito | `feat/m6-meus-lugares`, no ar | PR |
+| M6 · Meus lugares | feito | PR #20, no ar | — |
+| M7 · Recomendar antes de perguntar | feito | `fix/prompt-recomendar-logo`, no ar | PR |
 
 ### M1 · Ajustes do prompt de compras
 
@@ -665,6 +668,28 @@ O `apps/web/public/config.json` com os valores da AWS fica só no computador da 
   testes. Requisito novo: Meus lugares. Deploy: só a Ana.
 - **Pronto quando:** testes cobrem `401` sem token e o `404` ao tentar ler ou apagar o lugar de outra pessoa;
   capturas no estilo do design atual.
+
+### M7 · Recomendar antes de perguntar
+
+- **Quem faz:** agente.
+- **Objetivo:** o agente recomenda logo, mesmo com pouca informação, e a pessoa conta mais se quiser. Nos testes do
+  M6, ele fez quatro perguntas (chuva duas vezes, companhia e tamanho do grupo) antes de recomendar, e a linha
+  "Considerei: a pé (até 2 km)" apareceu com lugares a 4 e 7 km.
+- **O que foi feito:**
+  - prompt (`services/buyer/src/agente/prompt.ts`): recomendar já na primeira resposta, com os padrões; nunca
+    perguntar companhia, grupo, horário ou modo; antes de recomendar, perguntar só a localização, a escolha entre
+    lugares com o mesmo nome e a chuva num pedido ao ar livre (uma vez, e a resposta já recomenda); depois de
+    recomendar, uma pergunta opcional para afinar;
+  - código: no máximo 1 pergunta por pedido (`LIMITES.perguntas`), e os padrões da linha "Considerei" vêm só das
+    buscas que trouxeram os lugares mostrados;
+  - no primeiro teste da Ana, o Haiku escreveu a pergunta da chuva só no texto (sem botões) e, em "queria um lugar
+    fechado", sugeriu lugares sem buscar (sem cartões e fora do banco). O prompt manda toda pergunta passar por
+    `perguntar` e toda sugestão vir de uma busca da mesma resposta; e o código confere a resposta
+    (`correcaoNecessaria`, em `tarefa.ts`): se não houve busca com a localização coberta, ou se o texto termina em
+    pergunta sem `perguntar`, ele pede ao modelo uma correção, uma vez só;
+  - tela: com lugares na resposta, a pergunta aparece abaixo dos cartões.
+- **Regras do passo:** Bedrock mockado nos testes; RF-03 e RF-04 atualizados. Deploy: só a Ana.
+- **Pronto quando:** testes verdes e, depois do deploy da Ana, a conversa do M6 recomenda na primeira resposta.
 
 ## 8. Futuro
 

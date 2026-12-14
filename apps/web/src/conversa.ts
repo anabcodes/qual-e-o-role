@@ -29,8 +29,11 @@ const TENTATIVAS_DE_CONSULTA = 5;
 
 /** O texto de uma resposta, com as opções da pergunta, para o agente entender "a segunda". */
 function textoDaResposta(resposta: Resposta): string {
-  const opcoes = resposta.pergunta?.opcoes.join(' | ');
-  return opcoes ? `${resposta.texto}\nOpções: ${opcoes}` : resposta.texto;
+  const { texto, pergunta } = resposta;
+  if (!pergunta) return texto;
+  // Depois de recomendar, a pergunta para afinar vem separada do texto: as duas vão ao agente.
+  const comPergunta = pergunta.texto === texto ? texto : `${texto}\n${pergunta.texto}`;
+  return `${comPergunta}\nOpções: ${pergunta.opcoes.join(' | ')}`;
 }
 
 export function historicoDe(falas: readonly Fala[]): FalaDoHistorico[] {

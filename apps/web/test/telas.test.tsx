@@ -174,26 +174,30 @@ describe('chat', () => {
       posicao: VOCE,
     });
     screen.getByText('Montando seu rolê');
-    await screen.findByText('Com quem você vai?');
+    await screen.findByText('Vai chover. Prefere esperar ou um lugar coberto?');
     // Sem o contador "Pergunta 1 de 2" (M1.1): fica só a pergunta com as opções.
     expect(screen.queryByText(/Pergunta \d de/)).toBeNull();
     expect(screen.queryByText('Nada foi comprado nesse pedido.')).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Com amigos' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Um lugar coberto' }));
     await screen.findByText('Separei 3 lugares perto de você.');
     expect(api.iniciarTarefa).toHaveBeenLastCalledWith({
-      mensagem: 'Com amigos',
+      mensagem: 'Um lugar coberto',
       posicao: VOCE,
       historico: [
         { papel: 'pessoa', texto: 'Quero um rolê ao ar livre' },
-        { papel: 'agente', texto: 'Com quem você vai?\nOpções: Sozinha | Com amigos' },
+        {
+          papel: 'agente',
+          texto:
+            'Vai chover. Prefere esperar ou um lugar coberto?\nOpções: Esperar a chuva | Um lugar coberto',
+        },
       ],
       // O id do pedido anterior, para a api reaproveitar o que ele comprou (M1.1).
       anteriores: ['tarefa-1'],
     });
-    expect(screen.getByRole('button', { name: 'Com amigos' }).getAttribute('aria-pressed')).toBe(
-      'true',
-    );
+    expect(
+      screen.getByRole('button', { name: 'Um lugar coberto' }).getAttribute('aria-pressed'),
+    ).toBe('true');
 
     const parque = screen.getByRole('article', { name: '1. Parque das Nações Indígenas' });
     within(parque).getByText('Parque · 650 m em linha reta');
@@ -290,6 +294,28 @@ describe('chat', () => {
     screen.getByText('Usei a Ficha da resposta anterior, consultada às 9h.');
     expect(screen.queryByText('Informações compradas neste pedido')).toBeNull();
     expect(screen.queryByText('Pôr do sol')).toBeNull();
+  });
+
+  it('depois de recomendar, a pergunta para afinar vem abaixo dos cartões', async () => {
+    abrir(
+      apiFalsa([
+        {
+          ...RESULTADO,
+          pergunta: {
+            texto: 'Quer algo mais calmo ou mais animado?',
+            opcoes: ['Mais calmo', 'Mais animado'],
+          },
+        },
+      ]),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Ar livre' }));
+    const pergunta = await screen.findByText('Quer algo mais calmo ou mais animado?');
+    screen.getByText('Separei 3 lugares perto de você.');
+    const cartao = screen.getByRole('article', { name: '1. Parque das Nações Indígenas' });
+    expect(
+      cartao.compareDocumentPosition(pergunta) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    screen.getByRole('button', { name: 'Mais calmo' });
   });
 
   it('o texto do agente mostra **negrito** em negrito e nada vira HTML', async () => {
