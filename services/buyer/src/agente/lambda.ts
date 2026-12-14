@@ -8,6 +8,12 @@ import { type ConfigAgente, lerConfigAgente } from './config.js';
 import { type DependenciasDoAgente, executarTarefa, type PedidoDaTarefa } from './tarefa.js';
 import { ESQUEMA_DO_EVENTO } from './pedido.js';
 import { type RepositorioDeTarefas, TarefasDynamo } from './tarefas.js';
+import {
+  ConversasDynamo,
+  type RepositorioDeConversas,
+  respostaParaGuardar,
+} from '../conversas/conversas.js';
+import type { Resposta } from './tarefa.js';
 
 export function lerEvento(evento: unknown): PedidoDaTarefa | undefined {
   const lido = ESQUEMA_DO_EVENTO.safeParse(evento);
@@ -67,6 +73,7 @@ export function catalogoDoSeller(
 export function dependenciasDaAws(config: ConfigAgente): {
   agente: DependenciasDoAgente;
   tarefas: RepositorioDeTarefas;
+  conversas: RepositorioDeConversas;
 } {
   const orcamento = new OrcamentoDynamo(config.tabelaOrcamento);
   return {
@@ -102,7 +109,32 @@ export function dependenciasDaAws(config: ConfigAgente): {
       },
     },
     tarefas: new TarefasDynamo(config.tabelaTarefas),
+    conversas: new ConversasDynamo(config.tabelaConversas),
   };
+}
+
+/**
+ * Grava a resposta na tarefa e, se a tarefa é de uma conversa (M8), também na conversa. Se a
+ * conversa falhar, a tarefa continua concluída: a api mostra a resposta pela tarefa.
+ */
+export async function concluirTarefa(
+  tarefaId: string,
+  resposta: Resposta,
+  agora: Date,
+  repositorios: { tarefas: RepositorioDeTarefas; conversas: RepositorioDeConversas },
+): Promise<void> {
+  const tarefa = await repositorios.tarefas.concluir(tarefaId, resposta, agora);
+  if (tarefa.conversaId === undefined) return;
+  try {
+    await repositorios.conversas.acrescentar(tarefa.dono, tarefa.conversaId, {
+      papel: 'agente',
+      tarefaId,
+      resposta: respostaParaGuardar(resposta),
+      em: agora.toISOString(),
+    });
+  } catch (erro) {
+    console.error(JSON.stringify({ evento: 'conversa_nao_gravada', tarefaId, erro: String(erro) }));
+  }
 }
 
 let instancia: ReturnType<typeof dependenciasDaAws> | undefined;
@@ -113,5 +145,5 @@ export async function agente(evento: unknown): Promise<void> {
   if (!pedido) throw new Error('Evento do agente inválido.');
   instancia ??= dependenciasDaAws(lerConfigAgente(process.env));
   const resposta = await executarTarefa(pedido, instancia.agente);
-  await instancia.tarefas.concluir(pedido.tarefaId, resposta, instancia.agente.agora());
+  await concluirTarefa(pedido.tarefaId, resposta, instancia.agente.agora(), instancia);
 }

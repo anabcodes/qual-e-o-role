@@ -17,24 +17,41 @@ export interface Tarefa {
   id: string;
   /** O `sub` do Cognito de quem pediu: só essa pessoa lê a tarefa. */
   dono: string;
+  /** A conversa da tarefa (M8): o agente grava a resposta nela ao terminar. */
+  conversaId?: string;
   estado: EstadoDaTarefa;
   criadaEm: string;
   concluidaEm?: string;
   resposta?: Resposta;
 }
 
+export type NovaTarefa = Pick<Tarefa, 'id' | 'dono' | 'criadaEm' | 'conversaId'>;
+
 export interface RepositorioDeTarefas {
   /** Cria a tarefa em andamento. Falha se o id já existe. */
-  criar(tarefa: Pick<Tarefa, 'id' | 'dono' | 'criadaEm'>, expiraEm: Date): Promise<void>;
+  criar(tarefa: NovaTarefa, expiraEm: Date): Promise<void>;
   ler(tarefaId: string): Promise<Tarefa | undefined>;
-  /** Grava a resposta do agente. Só numa tarefa que a api criou. */
-  concluir(tarefaId: string, resposta: Resposta, agora: Date): Promise<void>;
+  /** Grava a resposta do agente. Só numa tarefa que a api criou. Devolve a tarefa concluída. */
+  concluir(tarefaId: string, resposta: Resposta, agora: Date): Promise<Tarefa>;
 }
 
 /** Quanto tempo uma tarefa fica na tabela antes de o TTL do DynamoDB apagar. */
 export const VALIDADE_DA_TAREFA_DIAS = 7;
 
 export const chaveDaTarefa = (tarefaId: string) => ({ pk: `tarefa#${tarefaId}`, sk: 'tarefa' });
+
+function paraTarefa(item: Record<string, unknown>): Tarefa {
+  const tarefa = item as unknown as Tarefa;
+  return {
+    id: tarefa.id,
+    dono: tarefa.dono,
+    ...(tarefa.conversaId !== undefined && { conversaId: tarefa.conversaId }),
+    estado: tarefa.estado,
+    criadaEm: tarefa.criadaEm,
+    ...(tarefa.concluidaEm !== undefined && { concluidaEm: tarefa.concluidaEm }),
+    ...(tarefa.resposta !== undefined && { resposta: tarefa.resposta }),
+  };
+}
 
 export class TarefasDynamo implements RepositorioDeTarefas {
   private readonly documentos: DynamoDBDocumentClient;
@@ -48,7 +65,7 @@ export class TarefasDynamo implements RepositorioDeTarefas {
     });
   }
 
-  async criar(tarefa: Pick<Tarefa, 'id' | 'dono' | 'criadaEm'>, expiraEm: Date): Promise<void> {
+  async criar(tarefa: NovaTarefa, expiraEm: Date): Promise<void> {
     await this.documentos.send(
       new PutCommand({
         TableName: this.tabela,
@@ -56,6 +73,7 @@ export class TarefasDynamo implements RepositorioDeTarefas {
           ...chaveDaTarefa(tarefa.id),
           id: tarefa.id,
           dono: tarefa.dono,
+          ...(tarefa.conversaId !== undefined && { conversaId: tarefa.conversaId }),
           estado: 'em_andamento',
           criadaEm: tarefa.criadaEm,
           expiraEm: Math.floor(expiraEm.getTime() / 1000),
@@ -73,21 +91,12 @@ export class TarefasDynamo implements RepositorioDeTarefas {
         ConsistentRead: true,
       }),
     );
-    if (!Item) return undefined;
-    const item = Item as Tarefa;
-    return {
-      id: item.id,
-      dono: item.dono,
-      estado: item.estado,
-      criadaEm: item.criadaEm,
-      ...(item.concluidaEm !== undefined && { concluidaEm: item.concluidaEm }),
-      ...(item.resposta !== undefined && { resposta: item.resposta }),
-    };
+    return Item ? paraTarefa(Item) : undefined;
   }
 
-  async concluir(tarefaId: string, resposta: Resposta, agora: Date): Promise<void> {
+  async concluir(tarefaId: string, resposta: Resposta, agora: Date): Promise<Tarefa> {
     try {
-      await this.documentos.send(
+      const { Attributes } = await this.documentos.send(
         new UpdateCommand({
           TableName: this.tabela,
           Key: chaveDaTarefa(tarefaId),
@@ -99,8 +108,11 @@ export class TarefasDynamo implements RepositorioDeTarefas {
             ':resposta': resposta,
             ':em': agora.toISOString(),
           },
+          ReturnValues: 'ALL_NEW',
         }),
       );
+      if (!Attributes) throw new Error(`A tarefa ${tarefaId} não voltou do DynamoDB.`);
+      return paraTarefa(Attributes);
     } catch (erro) {
       if (erro instanceof ConditionalCheckFailedException) {
         throw new Error(`A tarefa ${tarefaId} não existe.`, { cause: erro });
@@ -114,7 +126,7 @@ export class TarefasDynamo implements RepositorioDeTarefas {
 export class TarefasEmMemoria implements RepositorioDeTarefas {
   readonly tarefas = new Map<string, Tarefa>();
 
-  criar(tarefa: Pick<Tarefa, 'id' | 'dono' | 'criadaEm'>): Promise<void> {
+  criar(tarefa: NovaTarefa): Promise<void> {
     if (this.tarefas.has(tarefa.id)) {
       return Promise.reject(new Error(`A tarefa ${tarefa.id} já existe.`));
     }
@@ -127,15 +139,16 @@ export class TarefasEmMemoria implements RepositorioDeTarefas {
     return Promise.resolve(tarefa && structuredClone(tarefa));
   }
 
-  concluir(tarefaId: string, resposta: Resposta, agora: Date): Promise<void> {
+  concluir(tarefaId: string, resposta: Resposta, agora: Date): Promise<Tarefa> {
     const tarefa = this.tarefas.get(tarefaId);
     if (!tarefa) return Promise.reject(new Error(`A tarefa ${tarefaId} não existe.`));
-    this.tarefas.set(tarefaId, {
+    const concluida: Tarefa = {
       ...tarefa,
       estado: 'concluida',
       resposta,
       concluidaEm: agora.toISOString(),
-    });
-    return Promise.resolve();
+    };
+    this.tarefas.set(tarefaId, concluida);
+    return Promise.resolve(structuredClone(concluida));
   }
 }

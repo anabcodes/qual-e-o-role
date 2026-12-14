@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { criarApi, ErroDaApi, SemConexao } from '../src/api.js';
 import { autenticacaoLocal, ErroDeLogin } from '../src/autenticacao.js';
 import { carregarConfig, lerConfigDoSite } from '../src/config.js';
-import { anterioresDe, historicoDe, useConversa, type Fala } from '../src/conversa.js';
+import { falasDaConversa, useConversa } from '../src/conversa.js';
 import { consultadoEm, dadoComprado, distancia, hora, usdc } from '../src/formatos.js';
 import { geocodificador } from '../src/geocodificacao.js';
 import { verNoMaps } from '../src/maps.js';
@@ -16,7 +16,6 @@ import {
   geoQueResponde,
   PERGUNTA,
   RESULTADO,
-  respostaVazia,
   SAO_PAULO,
   VOCE,
 } from './ajuda.js';
@@ -99,14 +98,17 @@ describe('config.json', () => {
 describe('cliente da api', () => {
   it('manda o token de acesso e devolve o id da tarefa', async () => {
     const buscar = vi.fn<(url: URL, init?: RequestInit) => Promise<Response>>(() =>
-      Promise.resolve(json(202, { id: 'abc' })),
+      Promise.resolve(json(202, { id: 'abc', conversaId: 'conversa-1', estado: 'em_andamento' })),
     );
     const api = criarApi(
       'http://api',
       () => Promise.resolve('tok'),
       buscar as unknown as typeof fetch,
     );
-    await expect(api.iniciarTarefa({ mensagem: 'oi' })).resolves.toBe('abc');
+    await expect(api.iniciarTarefa({ mensagem: 'oi' })).resolves.toEqual({
+      id: 'abc',
+      conversaId: 'conversa-1',
+    });
     const [url, init] = buscar.mock.calls[0] ?? [];
     expect(String(url)).toBe('http://api/tarefas');
     expect(init?.headers).toMatchObject({
@@ -465,54 +467,188 @@ describe('geocodificação reversa (M3)', () => {
 });
 
 describe('conversa', () => {
-  it('monta o histórico com as opções da pergunta e respeita os limites', () => {
-    const falas: Fala[] = [
-      { id: '1', papel: 'pessoa', texto: 'oi', mensagem: 'oi' },
-      { id: '2', papel: 'agente', resposta: PERGUNTA },
-      { id: '3', papel: 'agente', erro: 'falhou', texto: 'x' },
-      { id: '4', papel: 'pessoa', texto: 'z', mensagem: 'z'.repeat(5000) },
-    ];
-    const historico = historicoDe(falas);
-    expect(historico[1]).toEqual({
-      papel: 'agente',
-      texto:
-        'Vai chover. Prefere esperar ou um lugar coberto?\nOpções: Esperar a chuva | Um lugar coberto',
-    });
-    expect(historico).toHaveLength(3);
-    expect(historico[2]?.texto).toHaveLength(4000);
-    // Depois de recomendar, a pergunta para afinar vai junto com o texto da recomendação.
-    const afinar = historicoDe([
-      {
-        id: '5',
-        papel: 'agente',
-        resposta: respostaVazia({
-          texto: 'Separei 3 lugares.',
-          pergunta: { texto: 'Quer algo mais calmo?', opcoes: ['Sim', 'Não'] },
-        }),
-      },
+  it('mostra as falas gravadas e acha o pedido que ainda está rodando (M8)', () => {
+    const { falas, emAndamento } = falasDaConversa([
+      { papel: 'pessoa', tarefaId: 't1', texto: 'oi', mensagem: 'olá', em: '1' },
+      { papel: 'agente', tarefaId: 't1', resposta: PERGUNTA, em: '2' },
+      { papel: 'pessoa', tarefaId: 't2', texto: 'b', mensagem: 'b', em: '3' },
+      { papel: 'agente', tarefaId: 't2', estado: 'falhou', motivo: 'Passou do prazo.' },
+      { papel: 'pessoa', tarefaId: 't3', texto: 'c', mensagem: 'c', em: '4' },
+      { papel: 'agente', tarefaId: 't3', estado: 'em_andamento' },
     ]);
-    expect(afinar[0]?.texto).toBe('Separei 3 lugares.\nQuer algo mais calmo?\nOpções: Sim | Não');
-    const muitas = Array.from({ length: 30 }, (_, i): Fala => ({
-      id: String(i),
-      papel: 'pessoa',
-      texto: 'a',
-      mensagem: 'a',
-    }));
-    expect(historicoDe(muitas)).toHaveLength(12);
+    expect(falas.map((f) => ('erro' in f ? f.erro : f.papel))).toEqual([
+      'pessoa',
+      'agente',
+      'pessoa',
+      'falhou',
+      'pessoa',
+    ]);
+    expect(falas[0]).toMatchObject({ texto: 'oi', mensagem: 'olá' });
+    expect(falas[1]).toMatchObject({ resposta: PERGUNTA, tarefaId: 't1' });
+    expect(falas[3]).toMatchObject({ texto: 'Passou do prazo.' });
+    expect(emAndamento).toBe('t3');
+    expect(falasDaConversa([]).emAndamento).toBeUndefined();
   });
 
-  it('manda os ids dos últimos 10 pedidos da conversa (M1.1)', () => {
-    const falas = Array.from({ length: 12 }, (_, i): Fala => ({
-      id: String(i),
-      papel: 'agente',
-      resposta: respostaVazia(),
-      tarefaId: `tarefa-${String(i)}`,
-    }));
-    const pessoa: Fala = { id: 'p', papel: 'pessoa', texto: 'oi', mensagem: 'oi' };
-    const anteriores = anterioresDe([pessoa, ...falas]);
-    expect(anteriores).toHaveLength(10);
-    expect(anteriores[0]).toBe('tarefa-2');
-    expect(anterioresDe([pessoa])).toEqual([]);
+  it('o primeiro pedido cria a conversa; os seguintes mandam o id dela, sem histórico', async () => {
+    const api = apiFalsa([RESULTADO, RESULTADO, RESULTADO]);
+    const aoMudarConversa = vi.fn();
+    const { result } = renderHook(() =>
+      useConversa({
+        api,
+        posicao: () => undefined,
+        aoMudarPartida: vi.fn(),
+        aoExpirar: vi.fn(),
+        aoMudarConversa,
+        intervaloMs: 1,
+      }),
+    );
+    await act(() => result.current.enviar({ texto: 'parque', mensagem: 'parque' }));
+    expect(api.iniciarTarefa).toHaveBeenLastCalledWith({ mensagem: 'parque' });
+    expect(result.current.conversaId).toBe('conversa-1');
+    expect(aoMudarConversa).toHaveBeenLastCalledWith('conversa-1');
+
+    await act(() => result.current.enviar({ texto: 'a segunda', mensagem: 'a segunda' }));
+    expect(api.iniciarTarefa).toHaveBeenLastCalledWith({
+      mensagem: 'a segunda',
+      conversaId: 'conversa-1',
+    });
+    expect(result.current.falas).toHaveLength(4);
+
+    act(() => {
+      result.current.nova();
+    });
+    expect(result.current.falas).toEqual([]);
+    expect(result.current.conversaId).toBeUndefined();
+    expect(aoMudarConversa).toHaveBeenLastCalledWith(undefined);
+    await act(() => result.current.enviar({ texto: 'outra', mensagem: 'outra' }));
+    expect(api.iniciarTarefa).toHaveBeenLastCalledWith({ mensagem: 'outra' });
+    expect(result.current.conversaId).toBe('conversa-2');
+  });
+
+  it('abre uma conversa gravada e continua de onde parou', async () => {
+    const api = apiFalsa([RESULTADO, RESULTADO]);
+    const { result } = renderHook(() =>
+      useConversa({
+        api,
+        posicao: () => undefined,
+        aoMudarPartida: vi.fn(),
+        aoExpirar: vi.fn(),
+        intervaloMs: 1,
+      }),
+    );
+    await act(() => result.current.enviar({ texto: 'parque', mensagem: 'parque' }));
+    act(() => {
+      result.current.nova();
+    });
+
+    await act(() => result.current.abrir('conversa-1'));
+    expect(result.current.conversaId).toBe('conversa-1');
+    expect(result.current.abrindo).toBe(false);
+    expect(result.current.falas.map((f) => f.papel)).toEqual(['pessoa', 'agente']);
+    await act(() => result.current.enviar({ texto: 'mais', mensagem: 'mais' }));
+    expect(api.iniciarTarefa).toHaveBeenLastCalledWith({
+      mensagem: 'mais',
+      conversaId: 'conversa-1',
+    });
+  });
+
+  it('ao abrir, volta a acompanhar o pedido que ainda está rodando', async () => {
+    const api = apiFalsa();
+    api.lerConversa.mockResolvedValueOnce({
+      conversa: { id: 'conversa-9', titulo: 'oi', criadaEm: '', atualizadaEm: '' },
+      falas: [
+        { papel: 'pessoa', tarefaId: 'tarefa-9', texto: 'oi', mensagem: 'oi', em: '' },
+        { papel: 'agente', tarefaId: 'tarefa-9', estado: 'em_andamento' },
+      ],
+    });
+    let consultas = 0;
+    api.lerTarefa.mockImplementation((id: string) =>
+      Promise.resolve(
+        ++consultas < 3
+          ? { id, estado: 'em_andamento' as const, criadaEm: '' }
+          : { id, estado: 'concluida' as const, criadaEm: '', resposta: RESULTADO },
+      ),
+    );
+    const { result } = renderHook(() =>
+      useConversa({
+        api,
+        posicao: () => undefined,
+        aoMudarPartida: vi.fn(),
+        aoExpirar: vi.fn(),
+        intervaloMs: 1,
+      }),
+    );
+    await act(() => result.current.abrir('conversa-9'));
+    expect(api.lerTarefa).toHaveBeenCalledWith('tarefa-9');
+    expect(result.current.falas.at(-1)).toMatchObject({ resposta: RESULTADO });
+    expect(result.current.esperando).toBe(false);
+  });
+
+  it('uma conversa que não existe mais, ou que não abriu, mostra o aviso', async () => {
+    const api = apiFalsa();
+    const aoExpirar = vi.fn();
+    const { result } = renderHook(() =>
+      useConversa({
+        api,
+        posicao: () => undefined,
+        aoMudarPartida: vi.fn(),
+        aoExpirar,
+        intervaloMs: 1,
+      }),
+    );
+    await act(() => result.current.abrir('conversa-404'));
+    expect(result.current.erroAoAbrir).toBe('Esta conversa não existe mais.');
+    expect(result.current.conversaId).toBeUndefined();
+
+    api.lerConversa.mockRejectedValueOnce(new SemConexao());
+    await act(() => result.current.abrir('conversa-1'));
+    expect(result.current.erroAoAbrir).toBe(
+      'Não consegui abrir esta conversa agora. Tente de novo.',
+    );
+
+    api.lerConversa.mockRejectedValueOnce(new ErroDaApi(401, 'Faça login'));
+    await act(() => result.current.abrir('conversa-1'));
+    expect(aoExpirar).toHaveBeenCalled();
+  });
+
+  it('a resposta de um pedido da conversa anterior não entra na conversa nova', async () => {
+    const api = apiFalsa([RESULTADO]);
+    let soltar: () => void = () => undefined;
+    const lerTarefa = api.lerTarefa.getMockImplementation();
+    api.lerTarefa.mockImplementationOnce(
+      (id: string) =>
+        new Promise((pronto) => {
+          soltar = () => {
+            pronto(lerTarefa?.(id) ?? Promise.reject(new Error('sem')));
+          };
+        }),
+    );
+    const { result } = renderHook(() =>
+      useConversa({
+        api,
+        posicao: () => undefined,
+        aoMudarPartida: vi.fn(),
+        aoExpirar: vi.fn(),
+        intervaloMs: 1,
+      }),
+    );
+    let envio: Promise<void> = Promise.resolve();
+    act(() => {
+      envio = result.current.enviar({ texto: 'a', mensagem: 'a' });
+    });
+    await waitFor(() => {
+      expect(api.lerTarefa).toHaveBeenCalled();
+    });
+    act(() => {
+      result.current.nova();
+    });
+    await act(async () => {
+      soltar();
+      await envio;
+    });
+    expect(result.current.falas).toEqual([]);
+    expect(result.current.esperando).toBe(false);
   });
 
   it('consulta até a tarefa terminar e avisa a nova partida', async () => {
@@ -530,7 +666,7 @@ describe('conversa', () => {
       useConversa({ api, posicao: () => VOCE, aoMudarPartida, aoExpirar: vi.fn(), intervaloMs: 1 }),
     );
     await act(() => result.current.enviar({ texto: 'oi', mensagem: 'olá' }));
-    expect(api.iniciarTarefa).toHaveBeenCalledWith({ mensagem: 'olá', posicao: VOCE });
+    expect(api.iniciarTarefa).toHaveBeenCalledWith({ mensagem: 'olá', texto: 'oi', posicao: VOCE });
     expect(result.current.falas).toHaveLength(2);
     expect(aoMudarPartida).toHaveBeenCalledWith({ nome: 'UFMS', lat: 1, lon: 2 });
     expect(result.current.esperando).toBe(false);

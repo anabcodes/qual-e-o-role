@@ -3,6 +3,7 @@ import { InvokeCommand, LambdaClient } from '@aws-sdk/client-lambda';
 import { S3Client } from '@aws-sdk/client-s3';
 import type { PedidoDaTarefa } from '../agente/tarefa.js';
 import { TarefasDynamo } from '../agente/tarefas.js';
+import { ConversasDynamo } from '../conversas/conversas.js';
 import { carteiraKms } from '../carteira/kms.js';
 import { OrcamentoDynamo } from '../carteira/orcamento.js';
 import { cidadesDoBucket } from '../lugares/bucket.js';
@@ -24,6 +25,7 @@ export interface ConfigApi {
   clienteWebId: string;
   bucketCidades: string;
   tabelaMeusLugares: string;
+  tabelaConversas: string;
 }
 
 const VARIAVEIS = {
@@ -35,6 +37,7 @@ const VARIAVEIS = {
   clienteWebId: 'CLIENTE_WEB_ID',
   bucketCidades: 'BUCKET_CIDADES',
   tabelaMeusLugares: 'TABELA_MEUS_LUGARES',
+  tabelaConversas: 'TABELA_CONVERSAS',
 } as const satisfies Record<keyof ConfigApi, string>;
 
 /** Configuração da api do buyer, só do ambiente (CDK). */
@@ -90,6 +93,7 @@ export function dependenciasDaAws(config: ConfigApi): DependenciasDaApi {
     enderecoDaCarteira: enderecoPeloKms(new KMSClient({}), config.chaveCarteiraId),
     cidades: cidadesDoBucket(new S3Client({}), config.bucketCidades),
     salvos: new LugaresSalvosDynamo(config.tabelaMeusLugares),
+    conversas: new ConversasDynamo(config.tabelaConversas),
   };
 }
 

@@ -2,6 +2,7 @@
 export interface ConfigAgente {
   tabelaTarefas: string;
   tabelaOrcamento: string;
+  tabelaConversas: string;
   bucketCidades: string;
   funcaoPagamento: string;
   modeloId: string;
@@ -13,6 +14,7 @@ export interface ConfigAgente {
 const VARIAVEIS = {
   tabelaTarefas: 'TABELA_TAREFAS',
   tabelaOrcamento: 'TABELA_ORCAMENTO',
+  tabelaConversas: 'TABELA_CONVERSAS',
   bucketCidades: 'BUCKET_CIDADES',
   funcaoPagamento: 'FUNCAO_PAGAMENTO',
   modeloId: 'MODELO_ID',

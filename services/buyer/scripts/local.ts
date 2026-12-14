@@ -19,9 +19,10 @@ import { readFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage } from 'node:http';
 import { KMSClient } from '@aws-sdk/client-kms';
 import { BedrockModel } from '@strands-agents/sdk/models/bedrock';
-import { catalogoDoSeller } from '../src/agente/lambda.js';
+import { catalogoDoSeller, concluirTarefa } from '../src/agente/lambda.js';
 import { executarTarefa } from '../src/agente/tarefa.js';
 import { TarefasEmMemoria } from '../src/agente/tarefas.js';
+import { ConversasEmMemoria } from '../src/conversas/conversas.js';
 import { LugaresSalvosEmMemoria } from '../src/lugares/salvos.js';
 import { criarApiDoBuyer } from '../src/api/app.js';
 import { loginLocal, servidorLocal } from '../src/api/local.js';
@@ -43,6 +44,8 @@ const senha = senhaDoAmbiente === '' ? randomBytes(9).toString('base64url') : se
 const login = loginLocal(senha);
 const tarefas = new TarefasEmMemoria();
 const orcamento = new OrcamentoEmMemoria();
+// As conversas no servidor local ficam só na memória: somem quando ele para.
+const conversas = new ConversasEmMemoria();
 
 const cidades = Promise.all(
   CIDADES.map(async ({ id }) =>
@@ -84,6 +87,7 @@ const api = criarApiDoBuyer({
   cidades: () => cidades,
   // Meus lugares no servidor local ficam só na memória: somem quando ele para.
   salvos: new LugaresSalvosEmMemoria(),
+  conversas,
   iniciarAgente: (pedido) => {
     // Como a invocação assíncrona da Lambda: a api responde 202 e o agente roda em seguida.
     void executarTarefa(pedido, {
@@ -107,7 +111,9 @@ const api = criarApiDoBuyer({
       sellerUrl: SELLER_URL,
       agora: () => new Date(),
     })
-      .then((resposta) => tarefas.concluir(pedido.tarefaId, resposta, new Date()))
+      .then((resposta) =>
+        concluirTarefa(pedido.tarefaId, resposta, new Date(), { tarefas, conversas }),
+      )
       .catch((erro: unknown) => {
         console.error('A tarefa falhou:', erro);
       });

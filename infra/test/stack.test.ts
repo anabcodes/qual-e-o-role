@@ -61,9 +61,9 @@ describe('stack Qual é o rolê?', () => {
     expect(comSign[0]?.politica).toMatch(/RolePagamento/);
   });
 
-  it('tabelas de tarefas, orçamento, cache e Meus lugares, com TTL onde expira', () => {
+  it('tabelas de tarefas, orçamento, cache, Meus lugares e conversas, com TTL onde expira', () => {
     const t = template();
-    t.resourceCountIs('AWS::DynamoDB::Table', 4);
+    t.resourceCountIs('AWS::DynamoDB::Table', 5);
     t.resourcePropertiesCountIs(
       'AWS::DynamoDB::Table',
       { TimeToLiveSpecification: { AttributeName: 'expiraEm', Enabled: true } },
@@ -205,6 +205,40 @@ describe('stack Qual é o rolê?', () => {
         Variables: Match.objectLike({ TABELA_MEUS_LUGARES: { Ref: id } }),
       },
     });
+  });
+
+  it('Conversas (M8): a api lê e grava, o agente só acrescenta, e a tabela não some', () => {
+    const t = template();
+    const tabelas = Object.entries(t.findResources('AWS::DynamoDB::Table')).filter(([id]) =>
+      id.startsWith('DadosConversas'),
+    );
+    expect(tabelas).toHaveLength(1);
+    const [id, tabela] = tabelas[0] ?? [];
+    expect(tabela).toMatchObject({ DeletionPolicy: 'Retain' });
+    expect(tabela).not.toHaveProperty('Properties.TimeToLiveSpecification');
+    const comAcesso = declaracoesIam(t).filter(({ declaracao }) =>
+      JSON.stringify(declaracao.Resource).includes(String(id)),
+    );
+    const politicas = new Set(
+      comAcesso.map(({ politica }) => politica.replace(/[0-9A-F]{8}$/, '')),
+    );
+    expect([...politicas].sort()).toEqual([
+      'FuncoesBuyerAgenteServiceRoleDefaultPolicy',
+      'FuncoesBuyerApiServiceRoleDefaultPolicy',
+    ]);
+    const doAgente = comAcesso
+      .filter(({ politica }) => politica.startsWith('FuncoesBuyerAgente'))
+      .flatMap(({ declaracao }) => [declaracao.Action].flat());
+    expect(doAgente.sort()).toEqual(['dynamodb:PutItem', 'dynamodb:UpdateItem']);
+    for (const funcao of ['FuncoesBuyerAgente', 'FuncoesBuyerApi']) {
+      const [, recurso] =
+        Object.entries(t.findResources('AWS::Lambda::Function')).find(([nome]) =>
+          nome.startsWith(funcao),
+        ) ?? [];
+      expect(recurso).toMatchObject({
+        Properties: { Environment: { Variables: { TABELA_CONVERSAS: { Ref: id } } } },
+      });
+    }
   });
 
   it('o agente não repete uma tarefa que falhou, para não comprar de novo (P8)', () => {

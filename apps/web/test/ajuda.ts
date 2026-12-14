@@ -1,7 +1,14 @@
 import { vi } from 'vitest';
-import type { ApiDoBuyer, LugarAchado, LugarPerto } from '../src/api.js';
+import { type ApiDoBuyer, ErroDaApi, type LugarAchado, type LugarPerto } from '../src/api.js';
 import type { Autenticacao } from '../src/autenticacao.js';
-import type { ConfigDoBuyer, LugarSalvo, Resposta, Tarefa } from '../src/tipos.js';
+import type {
+  ConfigDoBuyer,
+  ConversaGravada,
+  LugarSalvo,
+  Resposta,
+  ResumoDaConversa,
+  Tarefa,
+} from '../src/tipos.js';
 
 /** Dentro de Campo Grande (perto do Parque das Nações Indígenas). */
 export const VOCE = { lat: -20.4622, lon: -54.5555 };
@@ -202,25 +209,61 @@ export const PERGUNTA = respostaVazia({
   },
 });
 
-/** Uma api falsa: cada pedido devolve a próxima resposta da fila. */
+/**
+ * Uma api falsa: cada pedido devolve a próxima resposta da fila. As conversas (M8) ficam
+ * gravadas como na api de verdade: o primeiro pedido cria a conversa, os outros continuam.
+ */
 export function apiFalsa(respostas: (Resposta | Partial<Tarefa>)[] = []) {
   const fila = [...respostas];
   const tarefas = new Map<string, Tarefa>();
+  const conversas = new Map<string, ConversaGravada>();
+  let numeroDaConversa = 0;
+  let relogio = Date.parse('2026-12-14T20:00:00.000Z');
+  const agora = () => new Date((relogio += 60_000)).toISOString();
   // Meus lugares (M6): como a api de verdade, salva pelo id com os dados do lugar das respostas.
   let salvos: LugarSalvo[] = [];
   const conhecidos = respostas.flatMap((r) => ('lugares' in r ? r.lugares : []));
   let numero = 0;
   let teto = '0.05';
   const api = {
-    iniciarTarefa: vi.fn(() => {
+    iniciarTarefa: vi.fn<ApiDoBuyer['iniciarTarefa']>((pedido) => {
+      const continuar =
+        pedido.conversaId === undefined ? undefined : conversas.get(pedido.conversaId);
+      if (pedido.conversaId !== undefined && !continuar) {
+        return Promise.reject(new ErroDaApi(404, 'Conversa não encontrada.'));
+      }
       const id = `tarefa-${String(++numero)}`;
+      const em = agora();
+      const conversa: ConversaGravada = continuar ?? {
+        conversa: {
+          id: `conversa-${String(++numeroDaConversa)}`,
+          titulo: pedido.texto ?? pedido.mensagem,
+          criadaEm: em,
+          atualizadaEm: em,
+        },
+        falas: [],
+      };
+      conversas.set(conversa.conversa.id, conversa);
+      conversa.conversa.atualizadaEm = em;
+      conversa.falas.push({
+        papel: 'pessoa',
+        tarefaId: id,
+        texto: pedido.texto ?? pedido.mensagem,
+        mensagem: pedido.mensagem,
+        em,
+      });
       const proxima = fila.shift();
       const tarefa: Tarefa =
         proxima && 'texto' in proxima
           ? { id, estado: 'concluida', criadaEm: '', resposta: proxima }
           : { id, estado: 'falhou', criadaEm: '', ...proxima };
       tarefas.set(id, tarefa);
-      return Promise.resolve(id);
+      conversa.falas.push(
+        tarefa.resposta
+          ? { papel: 'agente', tarefaId: id, resposta: tarefa.resposta, em }
+          : { papel: 'agente', tarefaId: id, estado: 'falhou', motivo: tarefa.motivo ?? 'Falhou.' },
+      );
+      return Promise.resolve({ id, conversaId: conversa.conversa.id });
     }),
     lerTarefa: vi.fn((id: string): Promise<Tarefa> =>
       Promise.resolve(tarefas.get(id) ?? { id, estado: 'em_andamento', criadaEm: '' }),
@@ -260,6 +303,24 @@ export function apiFalsa(respostas: (Resposta | Partial<Tarefa>)[] = []) {
       salvos = salvos.filter((l) => l.id !== id);
       return Promise.resolve();
     }),
+    conversas: vi.fn<ApiDoBuyer['conversas']>(() =>
+      Promise.resolve(
+        [...conversas.values()]
+          .map((c): ResumoDaConversa => ({ ...c.conversa }))
+          .sort((a, b) => b.atualizadaEm.localeCompare(a.atualizadaEm)),
+      ),
+    ),
+    lerConversa: vi.fn<ApiDoBuyer['lerConversa']>((id) => {
+      const conversa = conversas.get(id);
+      return conversa
+        ? Promise.resolve(structuredClone(conversa))
+        : Promise.reject(new ErroDaApi(404, 'Conversa não encontrada.'));
+    }),
+    apagarConversa: vi.fn<ApiDoBuyer['apagarConversa']>((id) =>
+      conversas.delete(id)
+        ? Promise.resolve()
+        : Promise.reject(new ErroDaApi(404, 'Conversa não encontrada.')),
+    ),
   } satisfies ApiDoBuyer;
   return api;
 }

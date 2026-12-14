@@ -47,6 +47,13 @@ export function rotaLocal(
   if (metodo === 'GET' && tarefa?.[1] !== undefined) {
     return { routeKey: 'GET /tarefas/{id}', pathParameters: { id: decodeURIComponent(tarefa[1]) } };
   }
+  const conversa = /^\/conversas\/([^/]+)$/.exec(caminho);
+  if ((metodo === 'GET' || metodo === 'DELETE') && conversa?.[1] !== undefined) {
+    return {
+      routeKey: `${metodo} /conversas/{id}`,
+      pathParameters: { id: decodeURIComponent(conversa[1]) },
+    };
+  }
   const salvo = /^\/meus-lugares\/([^/]+)$/.exec(caminho);
   if ((metodo === 'PUT' || metodo === 'DELETE') && salvo?.[1] !== undefined) {
     return {

@@ -280,8 +280,8 @@ Atualize este quadro a cada passo concluído ou mudança de estado, na mesma bra
 | P7 · Carteira e orçamento | feito | PR #10 | — |
 | P8 · Agente buyer | feito | PR #11 | — |
 | P9 · API e login | feito | PR #12 | — |
-| P10 · Frontend | em andamento | `feat/p10-frontend` | revisão da Ana e PR |
-| P11 · Deploy | não começado | — | só a Ana |
+| P10 · Frontend | feito | PR #13 | — |
+| P11 · Deploy | feito | primeiro deploy em 14/12/2026, com a correção do PR #14 | as conferências depois de cada deploy, nas pendências |
 | P12 · Evidências | não começado | — | — |
 
 ### Pendências registradas
@@ -290,6 +290,8 @@ O que foi descoberto num passo e precisa ser feito em outro. Ao concluir um item
 
 | Onde | Pendência | Descoberta em |
 | --- | --- | --- |
+| Ana, design | Ajustar o design ao M8: no computador, uma barra à esquerda (280 px) com "Nova conversa" e a lista agrupada em Hoje, Ontem, Últimos 7 dias e Mais antigas; a conversa aberta fica destacada em branco; cada linha tem uma lixeira, e apagar pede confirmação na própria linha ("Apagar “…”?" com Apagar e Cancelar). No celular, um botão de balão à esquerda da marca abre a mesma lista numa gaveta ("Conversas") que entra pela esquerda. Texto da lista vazia: "Suas conversas aparecem aqui, em qualquer aparelho em que você entrar." Avisos: "Abrindo a conversa…" e "Esta conversa não existe mais." | M8 |
+| P11 | Depois do deploy do M8: começar duas conversas, recarregar a página (volta para a aberta), abrir a primeira em outro aparelho com a mesma conta e continuar nela (o agente lembra o que foi dito e não compra de novo o Clima da última hora); apagar uma; com outra conta convidada, a lista vem vazia. | M8 |
 | Ana, design | Ajustar o design ao M7: quando a resposta tem lugares, a pergunta do agente (para afinar a busca) fica abaixo dos cartões, e não acima. | M7 |
 | P11 | Depois do deploy do M7, repetir "quero passear num lugar tranquilo" e um pedido ao ar livre com chuva: lugares já na primeira resposta, nenhuma pergunta sobre companhia ou grupo, uma pergunta só no caso da chuva e a linha "Considerei" batendo com a distância dos lugares. | M7 |
 | Ana, design | Ajustar o design ao M6: botão de estrela "Meus lugares" no cabeçalho, ao lado das Opções avançadas; "Salvar" (estrela) ao lado do "Ver no Maps" no cartão, que vira "Salvo" em amarelo e tira da lista com outro toque; a tela "Meus lugares" (diálogo como o das Opções) com nome, tipo, endereço, "Ver no Maps" e "Remover", e o texto de lista vazia. No celular, quando aparece o "Lista / Mapa", o nome do app sai do cabeçalho e fica só a marca, para os botões caberem. Sem a foto do M5, que foi adiado. | M6 |
@@ -503,13 +505,14 @@ O `apps/web/public/config.json` com os valores da AWS fica só no computador da 
 | Passo | Estado | Onde está | O que falta |
 | --- | --- | --- | --- |
 | M1 · Ajustes do prompt de compras | feito | PR #16, no ar | — |
-| M1.1 · Memória das compras na conversa | feito | `feat/m1-1-memoria-compras`, no ar | PR |
-| M2 · Design das melhorias | depois do código | — | a Ana atualiza o artefato com as telas de M3 a M6 |
+| M1.1 · Memória das compras na conversa | feito | PR #17, no ar | — |
+| M2 · Design das melhorias | depois do código | — | a Ana atualiza o artefato com as telas de M3 a M8 |
 | M3 · Localização automática, busca e local lembrado | feito | PR #18, no ar | — |
-| M4 · Endereço e Google Maps no cartão | feito | `feat/m4-endereco-maps`, no ar | PR |
+| M4 · Endereço e Google Maps no cartão | feito | PR #19, no ar | — |
 | M5 · Foto real grátis no cartão | adiado | — | a Ana decidiu (14/12/2026) deixar para depois |
 | M6 · Meus lugares | feito | PR #20, no ar | — |
-| M7 · Recomendar antes de perguntar | feito | `fix/prompt-recomendar-logo`, no ar | PR |
+| M7 · Recomendar antes de perguntar | feito | PR #21, no ar | — |
+| M8 · Minhas conversas | feito | `feat/m8-conversas`, no ar | PR |
 
 ### M1 · Ajustes do prompt de compras
 
@@ -691,6 +694,37 @@ O `apps/web/public/config.json` com os valores da AWS fica só no computador da 
 - **Regras do passo:** Bedrock mockado nos testes; RF-03 e RF-04 atualizados. Deploy: só a Ana.
 - **Pronto quando:** testes verdes e, depois do deploy da Ana, a conversa do M6 recomenda na primeira resposta.
 
+### M8 · Minhas conversas
+
+- **Quem faz:** agente.
+- **Objetivo:** a pessoa tem várias conversas, guardadas na conta, como nos outros chats de IA: "Nova conversa",
+  a lista das antigas e a possibilidade de abrir e continuar qualquer uma, em qualquer aparelho. Antes, a conversa
+  só existia no navegador e sumia ao recarregar.
+- **Decisões da Ana (14/12/2026):** as conversas ficam até a pessoa apagar, no máximo 100 por pessoa (a mais
+  antiga sai); barra lateral no computador e gaveta no celular; abrir, continuar e apagar, sem renomear; o título é
+  a primeira mensagem, sem IA.
+- **O que foi feito:**
+  - tabela nova `Conversas` no DynamoDB, sem TTL e retida num `cdk destroy`: um item por conversa
+    (`usuario#<sub>` e `conversa#<id>`) e um por fala (`usuario#<sub>#conversa#<id>` e
+    `fala#<data>#<tarefa>#<ordem>`), para nenhum item chegar perto dos 400 KB. Repositório em
+    `services/buyer/src/conversas/conversas.ts`;
+  - `POST /tarefas` recebe `conversaId` (sem ele, cria a conversa) e `texto`; o histórico (12 falas) e as compras
+    anteriores saem da conversa gravada (`services/buyer/src/conversas/historico.ts`), e o site não manda mais
+    `historico` nem `anteriores`. Continuar a conversa de outra pessoa responde `404`, sem criar tarefa;
+  - rotas novas, com login: `GET /conversas`, `GET /conversas/{id}` e `DELETE /conversas/{id}`. Um pedido sem
+    resposta gravada aparece com o estado da tarefa (em andamento, a resposta da tarefa ou falha);
+  - a Lambda do agente grava a resposta na conversa ao concluir a tarefa (a tarefa agora guarda o `conversaId`),
+    numa transação que exige a conversa: uma conversa apagada não ganha falas. Ela só tem `PutItem` e `UpdateItem`
+    na tabela; se a gravação falhar, a tarefa continua concluída e a api mostra a resposta pela tarefa;
+  - a resposta guardada não tem as `compradas` nem a coordenada do Clima da região (RNF-06);
+  - site: barra lateral (tela larga) ou gaveta (celular), "Nova conversa", apagar com confirmação, e a conversa
+    aberta no endereço como `?conversa=<id>` (o plano falava em rota `/conversa/:id`, mas o site não tem
+    react-router; a consulta também funciona no S3 e no CloudFront sem regra de rota).
+- **Regras do passo:** DynamoDB, Cognito e Bedrock simulados nos testes. Requisitos: RF-39 novo, RF-29, RF-38 e
+  RNF-06 atualizados. Telas no estilo do design atual, com pendência para a Ana (2.8). Deploy: só a Ana.
+- **Pronto quando:** testes verdes (`401` sem token e `404` na conversa de outra pessoa), capturas a 1280 px e a
+  390 px e, depois do deploy da Ana, a mesma conversa aberta em dois aparelhos.
+
 ## 8. Futuro
 
 Fora do escopo atual. Só entra com decisão da Ana.
@@ -701,6 +735,7 @@ Registre aqui todo problema que custou tempo, para não repetir. A linha mais no
 
 | Data       | O que aconteceu                                                     | Causa                                                                            | Como evitar                                                                        |
 | ---------- | ------------------------------------------------------------------- | -------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| 2026-12-14 | a captura a 390 px pareceu quebrada (conteúdo passando da tela) | o Edge headless não deixa a janela ficar mais estreita que uns 500 px e corta a imagem | para capturas de celular, pôr a página num `iframe` de 390 px dentro de uma página maior |
 | 2026-12-14 | no primeiro deploy, a api do buyer respondia 500 em tudo ("Cannot find package '@smithy/fetch-http-handler'") | o CDK deixa o `@aws-sdk/*` e o `@smithy/*` fora do pacote, contando com o runtime, que não tem todos; o teste de carga passava porque o Node achava os pacotes no `node_modules` do repositório | `bundleAwsSDK: true`; testar o `index.mjs` copiado para uma pasta fora do repositório |
 | 2026-12-14 | o mapa ficou em branco, sem erro (worker do MapLibre não carregava e, depois, o contêiner tinha altura 0) | o MapLibre acha o worker pelo próprio endereço, que o Vite não copia; e a classe `maplibregl-map` põe `position: relative` no contêiner | `setWorkerUrl` com o import `?url` do worker; dar ao contêiner `width/height: 100%` e o tamanho ao pai; conferir com captura de tela |
 | 2026-12-14 | um teste de hook estourou a memória do Vitest (exit 134) | o objeto falso foi criado dentro do `renderHook`: cada render gerava outro, o efeito rodava de novo, sem fim | criar os objetos falsos fora do callback do `renderHook` |

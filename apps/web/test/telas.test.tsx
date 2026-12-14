@@ -32,6 +32,8 @@ afterEach(() => {
   cleanup();
   mapas.length = 0;
   vi.unstubAllGlobals();
+  // A conversa aberta fica no endereço (M8): cada teste começa sem ela.
+  window.history.replaceState(null, '', '/');
 });
 
 function telaLarga(larga: boolean) {
@@ -171,6 +173,7 @@ describe('chat', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Ar livre' }));
     expect(api.iniciarTarefa).toHaveBeenCalledWith({
       mensagem: 'Quero um rolê ao ar livre',
+      texto: 'Ar livre',
       posicao: VOCE,
     });
     screen.getByText('Montando seu rolê');
@@ -184,16 +187,8 @@ describe('chat', () => {
     expect(api.iniciarTarefa).toHaveBeenLastCalledWith({
       mensagem: 'Um lugar coberto',
       posicao: VOCE,
-      historico: [
-        { papel: 'pessoa', texto: 'Quero um rolê ao ar livre' },
-        {
-          papel: 'agente',
-          texto:
-            'Vai chover. Prefere esperar ou um lugar coberto?\nOpções: Esperar a chuva | Um lugar coberto',
-        },
-      ],
-      // O id do pedido anterior, para a api reaproveitar o que ele comprou (M1.1).
-      anteriores: ['tarefa-1'],
+      // A conversa que continua (M8): o histórico e as compras a api lê do que está gravado.
+      conversaId: 'conversa-1',
     });
     expect(
       screen.getByRole('button', { name: 'Um lugar coberto' }).getAttribute('aria-pressed'),
@@ -435,7 +430,10 @@ describe('localização', () => {
     expect(screen.getAllByText('Sem localização').length).toBeGreaterThan(0);
     screen.getByPlaceholderText('Um lugar conhecido');
     fireEvent.click(screen.getByRole('button', { name: 'UFMS' }));
-    expect(api.iniciarTarefa).toHaveBeenCalledWith({ mensagem: 'Vou sair de perto de: UFMS' });
+    expect(api.iniciarTarefa).toHaveBeenCalledWith({
+      mensagem: 'Vou sair de perto de: UFMS',
+      texto: 'UFMS',
+    });
     await screen.findByText('Achei a UFMS.');
     expect(screen.getAllByText('UFMS').length).toBeGreaterThan(1);
     expect(screen.queryByText('De onde você quer sair?')).toBeNull();
@@ -615,6 +613,120 @@ describe('Meus lugares (M6)', () => {
     expect(screen.getAllByRole('alert')).toHaveLength(1);
     fireEvent.click(within(tela).getByRole('button', { name: 'Tentar de novo' }));
     await within(tela).findByText(/Você ainda não salvou nenhum lugar/);
+  });
+});
+
+describe('Minhas conversas (M8)', () => {
+  it('no computador, a lista fica ao lado: a conversa entra nela, e Nova conversa recomeça', async () => {
+    telaLarga(true);
+    const { api } = abrir(apiFalsa([RESULTADO, PERGUNTA]));
+    const lista = screen.getByRole('navigation', { name: 'Minhas conversas' });
+    await within(lista).findByText(/Suas conversas aparecem aqui/);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ar livre' }));
+    await screen.findByText('Separei 3 lugares perto de você.');
+    const item = await within(lista).findByRole('button', { name: 'Ar livre' });
+    expect(item.getAttribute('aria-current')).toBe('page');
+    within(lista).getByText('Hoje');
+    expect(window.location.search).toBe('?conversa=conversa-1');
+
+    fireEvent.click(within(lista).getByRole('button', { name: 'Nova conversa' }));
+    expect(screen.queryByText('Separei 3 lugares perto de você.')).toBeNull();
+    within(screen.getByRole('main')).getByRole('button', { name: 'Ar livre' });
+    expect(window.location.search).toBe('');
+
+    // De volta à conversa pela lista: as falas vêm da api, e o próximo pedido continua nela.
+    fireEvent.click(within(lista).getByRole('button', { name: 'Ar livre' }));
+    await screen.findByText('Separei 3 lugares perto de você.');
+    expect(api.lerConversa).toHaveBeenCalledWith('conversa-1');
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'E à noite?' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar' }));
+    await waitFor(() => {
+      expect(api.iniciarTarefa).toHaveBeenLastCalledWith(
+        expect.objectContaining({ mensagem: 'E à noite?', conversaId: 'conversa-1' }),
+      );
+    });
+  });
+
+  it('apaga com confirmação; a conversa aberta apagada volta ao início', async () => {
+    telaLarga(true);
+    const { api } = abrir(apiFalsa([RESULTADO]));
+    fireEvent.click(screen.getByRole('button', { name: 'Ar livre' }));
+    await screen.findByText('Separei 3 lugares perto de você.');
+    const lista = screen.getByRole('navigation', { name: 'Minhas conversas' });
+
+    fireEvent.click(
+      await within(lista).findByRole('button', { name: 'Apagar a conversa “Ar livre”' }),
+    );
+    within(lista).getByText('Apagar “Ar livre”?');
+    fireEvent.click(within(lista).getByRole('button', { name: 'Cancelar' }));
+    expect(api.apagarConversa).not.toHaveBeenCalled();
+
+    fireEvent.click(within(lista).getByRole('button', { name: 'Apagar a conversa “Ar livre”' }));
+    fireEvent.click(within(lista).getByRole('button', { name: 'Apagar' }));
+    await within(lista).findByText(/Suas conversas aparecem aqui/);
+    expect(api.apagarConversa).toHaveBeenCalledWith('conversa-1');
+    expect(screen.queryByText('Separei 3 lugares perto de você.')).toBeNull();
+  });
+
+  it('se não consegue apagar, avisa e a conversa continua na lista', async () => {
+    telaLarga(true);
+    const api = apiFalsa([RESULTADO]);
+    api.apagarConversa.mockRejectedValueOnce(new SemConexao());
+    abrir(api);
+    fireEvent.click(screen.getByRole('button', { name: 'Ar livre' }));
+    const lista = screen.getByRole('navigation', { name: 'Minhas conversas' });
+    fireEvent.click(
+      await within(lista).findByRole('button', { name: 'Apagar a conversa “Ar livre”' }),
+    );
+    fireEvent.click(within(lista).getByRole('button', { name: 'Apagar' }));
+    await within(lista).findByText(/Não consegui apagar a conversa agora/);
+    within(lista).getByText('Apagar “Ar livre”?');
+  });
+
+  it('no celular, a lista abre numa gaveta pelo cabeçalho', async () => {
+    telaLarga(false);
+    const api = apiFalsa([RESULTADO]);
+    abrir(api);
+    expect(screen.queryByRole('navigation', { name: 'Minhas conversas' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Noite' }));
+    await screen.findByText('Separei 3 lugares perto de você.');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Minhas conversas' }));
+    const gaveta = screen.getByRole('dialog', { name: 'Conversas' });
+    fireEvent.click(within(gaveta).getByRole('button', { name: 'Nova conversa' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByText('Separei 3 lugares perto de você.')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Minhas conversas' }));
+    fireEvent.click(
+      await within(screen.getByRole('dialog')).findByRole('button', { name: 'Noite' }),
+    );
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await screen.findByText('Separei 3 lugares perto de você.');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Minhas conversas' }));
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('recarregar a página volta para a conversa do endereço', async () => {
+    telaLarga(true);
+    const api = apiFalsa([RESULTADO]);
+    await api.iniciarTarefa({ mensagem: 'Quero um parque', texto: 'Um parque' });
+    window.history.replaceState(null, '', '/?conversa=conversa-1');
+    abrir(api);
+    await screen.findByText('Separei 3 lugares perto de você.');
+    expect(screen.getAllByText('Um parque', { selector: '.bolha' })).toHaveLength(1);
+  });
+
+  it('um endereço com uma conversa que não existe mais avisa e fica no início', async () => {
+    telaLarga(true);
+    window.history.replaceState(null, '', '/?conversa=conversa-404');
+    abrir(apiFalsa());
+    await screen.findByText('Esta conversa não existe mais.');
+    expect(window.location.search).toBe('');
+    screen.getByRole('button', { name: 'Ar livre' });
   });
 });
 

@@ -23,6 +23,7 @@ const AMBIENTE = {
   CLIENTE_WEB_ID: CLIENTE_ID,
   BUCKET_CIDADES: 'cidades',
   TABELA_MEUS_LUGARES: 'meus-lugares',
+  TABELA_CONVERSAS: 'conversas',
 };
 
 const lambda = mockClient(LambdaClient);

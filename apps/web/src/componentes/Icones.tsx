@@ -68,6 +68,22 @@ export const IconeEstrela = (p: PropsDoIcone) => (
     <path d="M12 3l2.2 5.6L20 9.3l-4.4 3.9 1.3 5.8L12 16l-4.9 3 1.3-5.8L4 9.3l5.8-.7z" />
   </Icone>
 );
+/** Minhas conversas (M8): o botão que abre a lista no celular. */
+export const IconeConversas = (p: PropsDoIcone) => (
+  <Icone {...p}>
+    <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z" />
+  </Icone>
+);
+export const IconeMais = (p: PropsDoIcone) => (
+  <Icone {...p}>
+    <path d="M12 5v14M5 12h14" />
+  </Icone>
+);
+export const IconeLixeira = (p: PropsDoIcone) => (
+  <Icone {...p}>
+    <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />
+  </Icone>
+);
 export const IconeAjustes = (p: PropsDoIcone) => (
   <Icone {...p}>
     <path d="M4 7h10M18 7h2M4 17h4M12 17h8" />
