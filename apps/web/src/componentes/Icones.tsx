@@ -68,6 +68,12 @@ export const IconeEstrela = (p: PropsDoIcone) => (
     <path d="M12 3l2.2 5.6L20 9.3l-4.4 3.9 1.3 5.8L12 16l-4.9 3 1.3-5.8L4 9.3l5.8-.7z" />
   </Icone>
 );
+/** Votação do rolê (M9): uma urna com o voto entrando. */
+export const IconeVotacao = (p: PropsDoIcone) => (
+  <Icone {...p}>
+    <path d="M4 13h16v7H4zM8 13V5h8v8M10.5 9l1.5 1.5L14.5 8" />
+  </Icone>
+);
 /** Minhas conversas (M8): o botão que abre a lista no celular. */
 export const IconeConversas = (p: PropsDoIcone) => (
   <Icone {...p}>

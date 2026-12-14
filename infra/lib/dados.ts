@@ -20,6 +20,11 @@ export class Dados extends Construct {
    * grava; o agente só acrescenta a resposta.
    */
   readonly conversas: dynamodb.Table;
+  /**
+   * Votação do rolê (M9): as votações, os votos e o contador do dia de cada pessoa. Tudo expira
+   * pelo TTL, um dia depois do fim da votação. Só a api do buyer acessa.
+   */
+  readonly votacoes: dynamodb.Table;
   /** Arquivos de cidade gerados a partir do Overture Maps (RF-17). */
   readonly cidades: s3.Bucket;
 
@@ -34,6 +39,8 @@ export class Dados extends Construct {
     this.meusLugares = this.tabela('MeusLugares', { reter: true });
     // As conversas também: só a pessoa apaga as dela.
     this.conversas = this.tabela('Conversas', { reter: true });
+    // As votações duram 24 horas: podem sumir junto com o stack.
+    this.votacoes = this.tabela('Votacoes', { ttl: 'expiraEm', reter: false });
 
     this.cidades = new s3.Bucket(this, 'Cidades', {
       blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,

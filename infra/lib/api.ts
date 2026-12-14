@@ -36,7 +36,20 @@ export const ROTAS_BUYER = [
   { metodo: apigw.HttpMethod.GET, caminho: '/conversas' },
   { metodo: apigw.HttpMethod.GET, caminho: '/conversas/{id}' },
   { metodo: apigw.HttpMethod.DELETE, caminho: '/conversas/{id}' },
+  { metodo: apigw.HttpMethod.POST, caminho: '/votacoes' },
 ] as const;
+
+/**
+ * A página da votação (M9): pública, para quem recebe o link votar sem conta. Ela tem um limite
+ * de requisições próprio, mais baixo, para um abuso nela não derrubar o resto da api.
+ */
+export const ROTAS_DA_VOTACAO = [
+  { metodo: apigw.HttpMethod.GET, caminho: '/v/{id}' },
+  { metodo: apigw.HttpMethod.POST, caminho: '/v/{id}/voto' },
+] as const;
+
+/** O limite de requisições das rotas públicas da votação (o da api toda é 10/s, pico de 20). */
+export const LIMITE_DA_VOTACAO = { rateLimit: 5, burstLimit: 10 } as const;
 
 export class Api extends Construct {
   readonly httpApi: apigw.HttpApi;
@@ -64,13 +77,27 @@ export class Api extends Construct {
       retention: logs.RetentionDays.ONE_MONTH,
       removalPolicy: RemovalPolicy.DESTROY,
     });
-    this.httpApi.addStage('Padrao', {
+    const estagio = this.httpApi.addStage('Padrao', {
       stageName: '$default',
       autoDeploy: true,
       accessLogSettings: { destination: new apigw.LogGroupLogDestination(logsDeAcesso) },
       // Limite de requisições: protege as fontes gratuitas e a conta da Ana.
       throttle: { rateLimit: 10, burstLimit: 20 },
     });
+    // O L2 do estágio não tem o limite por rota: vai direto no CloudFormation.
+    const cfnEstagio = estagio.node.defaultChild as apigw.CfnStage;
+    cfnEstagio.addPropertyOverride(
+      'RouteSettings',
+      Object.fromEntries(
+        ROTAS_DA_VOTACAO.map((rota) => [
+          `${rota.metodo} ${rota.caminho}`,
+          {
+            ThrottlingRateLimit: LIMITE_DA_VOTACAO.rateLimit,
+            ThrottlingBurstLimit: LIMITE_DA_VOTACAO.burstLimit,
+          },
+        ]),
+      ),
+    );
 
     const seller = new HttpLambdaIntegration('Seller', props.funcoes.sellerApi);
     for (const rota of ROTAS_SELLER) {
@@ -102,6 +129,25 @@ export class Api extends Construct {
         integration: buyer,
         authorizer: autorizador,
       });
+    }
+    for (const rota of ROTAS_DA_VOTACAO) {
+      const [route] = this.httpApi.addRoutes({
+        path: rota.caminho,
+        methods: [rota.metodo],
+        integration: buyer,
+      });
+      if (route) {
+        Validations.of(route).acknowledge({
+          id: 'AwsSolutions-APIG4',
+          reason:
+            'Página da votação (M9): pública por definição, para quem recebe o link votar sem ' +
+            'conta. Ela só mostra as opções e grava votos anônimos, e tem limite próprio.',
+        });
+        // O limite por rota do estágio cita a rota pela chave: o API Gateway recusa o estágio se
+        // a rota ainda não existe. Sem esta dependência, o CloudFormation atualiza o estágio
+        // antes de criar as rotas (falhou no deploy do M9, 14/12/2026).
+        cfnEstagio.node.addDependency(route);
+      }
     }
   }
 }

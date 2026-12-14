@@ -7,6 +7,7 @@ import { autenticacao } from '../../src/api/autenticacao.js';
 import { OrcamentoEmMemoria } from '../../src/carteira/orcamento.js';
 import { ConversasEmMemoria } from '../../src/conversas/conversas.js';
 import { LugaresSalvosEmMemoria } from '../../src/lugares/salvos.js';
+import { VotacoesEmMemoria } from '../../src/votacoes/votacoes.js';
 import { CIDADE, PARQUE, PERTO_DO_PARQUE } from '../agente/ajuda.js';
 import { cognitoFalso } from './cognito-falso.js';
 
@@ -46,6 +47,7 @@ function montar(
     cidades: () => Promise.resolve([CIDADE]),
     salvos,
     conversas,
+    votacoes: new VotacoesEmMemoria(),
     agora: () => agora,
     novoId: () => `tarefa-${String(++ids).padStart(4, '0')}`,
   });
@@ -114,6 +116,7 @@ describe('sem token válido: 401 e nada é criado (RF-36)', () => {
     'GET /conversas',
     'GET /conversas/{id}',
     'DELETE /conversas/{id}',
+    'POST /votacoes',
   ];
 
   it.each(ROTAS)('%s sem token', async (rota) => {

@@ -73,6 +73,8 @@ export interface ApiDoBuyer {
   conversas(): Promise<ResumoDaConversa[]>;
   lerConversa(id: string): Promise<ConversaGravada>;
   apagarConversa(id: string): Promise<void>;
+  /** Votação do rolê (M9): a api lê as opções da tarefa gravada, nunca do navegador. */
+  criarVotacao(tarefaId: string): Promise<{ id: string; url: string; expiraEm: string }>;
 }
 
 /** O cliente da api do buyer (contrato do P9), sempre com o token de acesso. */
@@ -155,5 +157,7 @@ export function criarApi(
     async apagarConversa(id) {
       await chamar('DELETE', `/conversas/${encodeURIComponent(id)}`);
     },
+    criarVotacao: (tarefaId) =>
+      chamar<{ id: string; url: string; expiraEm: string }>('POST', '/votacoes', { tarefaId }),
   };
 }

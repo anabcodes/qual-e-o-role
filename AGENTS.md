@@ -290,6 +290,8 @@ O que foi descoberto num passo e precisa ser feito em outro. Ao concluir um item
 
 | Onde | Pendência | Descoberta em |
 | --- | --- | --- |
+| Ana, design | Ajustar o design ao M9: o botão "Pôr em votação" (ícone de urna) abaixo dos cartões, com a linha "Manda as opções para o grupo votar, sem precisar de conta. O link vale 24 horas."; depois de criar, "Link copiado." ou "Link da votação:" com o link e o botão "Compartilhar de novo". A página pública da votação (`GET /v/{id}`): "Bora decidir o rolê?", os cartões com "Votar" e "Ver no Maps", o placar com barras depois do voto ("Seu voto", "Mudar para esta"), o rodapé com a votação anônima e os créditos, e as páginas "Esta votação já terminou" e "Votação não encontrada". | M9 |
+| P11 | Depois do deploy do M9: pôr uma resposta em votação no celular (abre o compartilhamento) e no computador (copia o link); abrir o link em outro celular, sem conta, votar e trocar o voto; ver o placar no aparelho de quem criou; tentar criar a votação sem login (`401`). | M9 |
 | Ana, design | Ajustar o design ao M8: no computador, uma barra à esquerda (280 px) com "Nova conversa" e a lista agrupada em Hoje, Ontem, Últimos 7 dias e Mais antigas; a conversa aberta fica destacada em branco; cada linha tem uma lixeira, e apagar pede confirmação na própria linha ("Apagar “…”?" com Apagar e Cancelar). No celular, um botão de balão à esquerda da marca abre a mesma lista numa gaveta ("Conversas") que entra pela esquerda. Texto da lista vazia: "Suas conversas aparecem aqui, em qualquer aparelho em que você entrar." Avisos: "Abrindo a conversa…" e "Esta conversa não existe mais." | M8 |
 | P11 | Depois do deploy do M8: começar duas conversas, recarregar a página (volta para a aberta), abrir a primeira em outro aparelho com a mesma conta e continuar nela (o agente lembra o que foi dito e não compra de novo o Clima da última hora); apagar uma; com outra conta convidada, a lista vem vazia. | M8 |
 | Ana, design | Ajustar o design ao M7: quando a resposta tem lugares, a pergunta do agente (para afinar a busca) fica abaixo dos cartões, e não acima. | M7 |
@@ -512,7 +514,9 @@ O `apps/web/public/config.json` com os valores da AWS fica só no computador da 
 | M5 · Foto real grátis no cartão | adiado | — | a Ana decidiu (14/12/2026) deixar para depois |
 | M6 · Meus lugares | feito | PR #20, no ar | — |
 | M7 · Recomendar antes de perguntar | feito | PR #21, no ar | — |
-| M8 · Minhas conversas | feito | `feat/m8-conversas`, no ar | PR |
+| M8 · Minhas conversas | feito | PR #22, no ar | — |
+| M9 · Votação do rolê | feito, falta o PR | branch `feat/m9-votacao`, com o plano do M9 e do M10 | PR e deploy da Ana |
+| M10 · Quero ir e Já fui | planejado | — | depois do M9 |
 
 ### M1 · Ajustes do prompt de compras
 
@@ -725,6 +729,77 @@ O `apps/web/public/config.json` com os valores da AWS fica só no computador da 
 - **Pronto quando:** testes verdes (`401` sem token e `404` na conversa de outra pessoa), capturas a 1280 px e a
   390 px e, depois do deploy da Ana, a mesma conversa aberta em dois aparelhos.
 
+### M9 · Votação do rolê
+
+- **Quem faz:** agente.
+- **Por quê:** quase nenhum rolê se decide sozinho. Hoje a pessoa recebe as opções e ainda tem de copiar nome e
+  endereço de cada uma para o grupo, e a decisão acontece fora do app. O Google e os apps de votação fazem metade
+  do caminho cada um: um recomenda, o outro só põe em votação. O M9 junta os dois (análise de 14/12/2026).
+- **Objetivo:** da resposta do agente, a pessoa gera um link público e manda para quem vai. Qualquer pessoa com o
+  link, sem conta e sem o app, vê as opções e vota. O link vale **24 horas**; depois disso, a página some
+  (decisão da Ana, 14/12/2026, também para limitar abuso).
+- **O que foi feito:**
+  - botão "Pôr em votação" abaixo dos cartões, nas respostas com dois lugares ou mais
+    (`apps/web/src/componentes/PorEmVotacao.tsx`). Ele cria a votação e abre o compartilhamento do aparelho
+    (`navigator.share`), com o texto "Bora decidir o rolê? Vota aqui: <link>"; sem compartilhamento (no
+    computador), copia o link. O link fica na tela, com "Compartilhar de novo", sem criar outra votação;
+  - rota com login `POST /votacoes` com `{ tarefaId }`: a api lê os lugares (até 5) **da tarefa gravada da
+    própria pessoa**, e não do navegador (2.7), monta o link do Maps no servidor e devolve `{ id, url, expiraEm }`.
+    Até 20 votações por pessoa por dia, num contador com escrita condicional (`429` depois disso);
+  - tabela nova `Votacoes` no DynamoDB, com TTL (`expiraEm`, um dia depois do fim): a votação, os votos (um item
+    por aparelho) e o contador do dia. O TTL pode atrasar, então o código confere o `terminaEm` e responde `410`
+    ("Esta votação já terminou") depois das 24 h. Repositório em `services/buyer/src/votacoes/votacoes.ts`;
+  - rotas **públicas, sem login**, servidas pela api do buyer antes da conferência do token (o site não está
+    publicado sem CloudFront, então a página não pode depender dele):
+    - `GET /v/{id}`: a página em HTML pronto, **sem JavaScript** (`services/buyer/src/votacoes/pagina.ts`), no
+      estilo do design atual, com a fonte do sistema. Mostra as opções com tipo, endereço, "Ver no Maps", os
+      créditos e o tempo restante. `Content-Security-Policy` com `default-src 'none'` (o CSS entra pelo hash),
+      `noindex`, `no-store` e todo texto escapado;
+    - `POST /v/{id}/voto`: um formulário com a `opcao`. O plano falava em `localStorage`, mas sem JavaScript o
+      id do aparelho fica num cookie `HttpOnly` e `SameSite=Lax`, só do caminho da votação, que vence com ela.
+      Um voto por aparelho, que pode ser trocado; até 50 aparelhos por votação (`409` depois disso). Depois do
+      voto, a página volta (`303`) com o placar;
+  - o estágio do API Gateway ganhou um limite por rota só para as rotas públicas (5 por segundo, pico de 10),
+    abaixo do limite da api (10 e 20), para um abuso nelas não derrubar o resto.
+- **Pronto quando:** testes cobrem `401` ao criar sem login, a votação criada só a partir de uma tarefa da própria
+  pessoa (`404` na de outra), o voto trocado no mesmo aparelho, o limite de votantes e o `410` depois de 24 h;
+  capturas da página a 390 px; e, depois do deploy da Ana, um link aberto em outro celular, sem conta, recebendo
+  votos.
+
+### M10 · Quero ir e Já fui
+
+- **Quem faz:** agente.
+- **Por quê:** a pessoa salva lugares e esquece deles, e o agente não sabe o que ela já conhece, então tende a
+  sugerir sempre os mesmos. Saber disso é o diferencial mais claro contra uma busca genérica: o app passa a
+  conhecer a pessoa (análise de 14/12/2026). A Ana decidiu (14/12/2026) que não precisa de categorias ou tags: os
+  dois estados bastam.
+- **Objetivo:** cada lugar salvo fica como **"Quero ir"** ou **"Já fui"**, e o agente **usa a lista nas
+  recomendações**, sempre: saber disso e não usar não adianta nada (Ana, 14/12/2026). "Já fui" não tira o lugar
+  das sugestões, porque a pessoa pode querer voltar: o agente só avisa que ela já foi.
+- **O que será feito:**
+  - o item de `MeusLugares` ganha `estado` (`quero_ir` ou `ja_fui`). Ao salvar, fica `quero_ir`; os lugares já
+    salvos, sem o campo, contam como `quero_ir`;
+  - o `PUT /meus-lugares/{lugarId}` passa a aceitar `{ estado }` (validado com zod). Os dados do lugar continuam
+    vindo do arquivo da cidade, nunca do navegador;
+  - tela: no cartão, depois de salvo, o botão alterna entre "Quero ir" e "Já fui"; em "Meus lugares", duas abas,
+    "Quero ir" e "Já fui", com a contagem;
+  - agente: a api lê a lista da própria pessoa e manda junto com o pedido, como já faz com as compras (proposta:
+    até 30 "Quero ir" e até 100 "Já fui", só id, nome e tipo). Nos resultados das buscas, o código marca os
+    lugares salvos (`salvo: 'quero_ir' | 'ja_fui'`), e o prompt diz:
+    - quando um lugar de "Quero ir" combina com o pedido (e com o tempo, se o Clima foi comprado), sugerir ele
+      primeiro e dizer por quê ("você salvou para ir");
+    - um lugar de "Já fui" pode ser sugerido, avisando ("você já foi; que tal voltar?"), mas não ocupa todas as
+      opções: pelo menos uma é um lugar novo para a pessoa, quando a busca tiver;
+    - em "Me surpreenda", a surpresa é um lugar novo; "Já fui" só entra se não houver outro;
+  - o cartão mostra o selo "Quero ir" ou "Já fui" nos lugares salvos, e a linha "Considerei" conta o que veio da
+    lista ("1 da sua lista Quero ir").
+- **Regras do passo:** Bedrock e DynamoDB simulados nos testes. RF-38 e RF-03 atualizados; a lista vai ao agente
+  só pela api, da própria pessoa. Telas no estilo do design atual, com pendência de design (2.8). Deploy: só a Ana.
+- **Pronto quando:** testes cobrem a troca de estado, o `404` no lugar de outra pessoa, a marcação dos salvos nos
+  resultados, a recomendação que prefere um "Quero ir", o aviso num "Já fui" e o "Me surpreenda" com um lugar novo
+  (modelo roteirizado); capturas a 1280 px e a 390 px; e, depois do deploy da Ana, um pedido que traz um lugar da
+  lista "Quero ir" e um "Já fui" sugerido com o aviso.
+
 ## 8. Futuro
 
 Fora do escopo atual. Só entra com decisão da Ana.
@@ -735,6 +810,7 @@ Registre aqui todo problema que custou tempo, para não repetir. A linha mais no
 
 | Data       | O que aconteceu                                                     | Causa                                                                            | Como evitar                                                                        |
 | ---------- | ------------------------------------------------------------------- | -------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| 2026-12-14 | o deploy do M9 falhou e o rollback travou (`UPDATE_ROLLBACK_FAILED`): "Unable to find Route by key GET /v/{id}" | o limite por rota do estágio (`RouteSettings`) cita as rotas pela chave, mas o CloudFormation atualizou o estágio antes de criar as rotas, porque não havia dependência entre eles | `node.addDependency(rota)` no estágio para cada rota citada no `RouteSettings`; se travar, `continue-update-rollback` pulando o estágio |
 | 2026-12-14 | a captura a 390 px pareceu quebrada (conteúdo passando da tela) | o Edge headless não deixa a janela ficar mais estreita que uns 500 px e corta a imagem | para capturas de celular, pôr a página num `iframe` de 390 px dentro de uma página maior |
 | 2026-12-14 | no primeiro deploy, a api do buyer respondia 500 em tudo ("Cannot find package '@smithy/fetch-http-handler'") | o CDK deixa o `@aws-sdk/*` e o `@smithy/*` fora do pacote, contando com o runtime, que não tem todos; o teste de carga passava porque o Node achava os pacotes no `node_modules` do repositório | `bundleAwsSDK: true`; testar o `index.mjs` copiado para uma pasta fora do repositório |
 | 2026-12-14 | o mapa ficou em branco, sem erro (worker do MapLibre não carregava e, depois, o contêiner tinha altura 0) | o MapLibre acha o worker pelo próprio endereço, que o Vite não copia; e a classe `maplibregl-map` põe `position: relative` no contêiner | `setWorkerUrl` com o import `?url` do worker; dar ao contêiner `width/height: 100%` e o tamanho ao pai; conferir com captura de tela |

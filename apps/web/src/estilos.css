@@ -1683,3 +1683,21 @@ p {
     left: var(--largura-da-lateral);
   }
 }
+
+/* Votação do rolê (M9): o botão abaixo dos cartões e o link criado. */
+.votacao {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 4px 0 8px;
+}
+.votacao p {
+  margin: 0;
+}
+.votacao a {
+  word-break: break-all;
+}
+.botao-votacao {
+  min-height: 44px;
+}
