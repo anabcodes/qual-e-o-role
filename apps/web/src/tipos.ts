@@ -51,6 +51,10 @@ export interface ConfigDoBuyer {
   teto: string;
   tetoPadrao: string;
   tetoMaximo: string;
+  /** Só quem administra o app (grupo admin do Cognito) muda o teto pela tela (RF-41). */
+  podeMudarTeto: boolean;
+  /** A cota diária da pessoa e quanto ela já usou hoje, em USDC (RF-41). */
+  cota: { diaria: string; usada: string; resta: string };
   carteira: string | null;
   rede: string;
 }

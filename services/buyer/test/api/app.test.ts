@@ -28,7 +28,8 @@ function montar(
   const conversas = new ConversasEmMemoria(opcoes.limiteDeConversas);
   const salvos = new LugaresSalvosEmMemoria(opcoes.limiteDeLugares);
   const tarefas = new TarefasEmMemoria();
-  const orcamento = new OrcamentoEmMemoria();
+  // O relógio do orçamento é o mesmo da api: a cota do dia (RF-41) bate com o `agora` do teste.
+  const orcamento = new OrcamentoEmMemoria(() => agora);
   const eventosDoAgente: PedidoDaTarefa[] = [];
   const iniciarAgente = vi.fn((evento: PedidoDaTarefa) => {
     if (opcoes.agenteFalha) return Promise.reject(new Error('Lambda fora do ar'));
@@ -157,7 +158,17 @@ describe('sem token válido: 401 e nada é criado (RF-36)', () => {
     const autenticar = autenticacao(cognito.verificador);
     await expect(autenticar(undefined)).resolves.toBeUndefined();
     await expect(autenticar(cognito.token(ANA))).resolves.toBeUndefined();
-    await expect(autenticar(`Bearer ${cognito.token(ANA)}`)).resolves.toEqual({ id: ANA });
+    await expect(autenticar(`Bearer ${cognito.token(ANA)}`)).resolves.toEqual({
+      id: ANA,
+      admin: false,
+    });
+    // O grupo admin do Cognito vem no token de acesso (RF-41); outro grupo não conta.
+    await expect(
+      autenticar(`Bearer ${cognito.token(ANA, { 'cognito:groups': ['admin'] })}`),
+    ).resolves.toEqual({ id: ANA, admin: true });
+    await expect(
+      autenticar(`Bearer ${cognito.token(ANA, { 'cognito:groups': ['convidados'] })}`),
+    ).resolves.toEqual({ id: ANA, admin: false });
   });
 });
 
@@ -736,16 +747,41 @@ describe('lugares para a tela (M3)', () => {
 });
 
 describe('configuração do teto (RF-29, RF-30)', () => {
-  it('GET /config mostra o teto, o padrão, o máximo e a carteira', async () => {
-    const { chamar, cognito } = montar();
-    const resposta = await chamar('GET /config', { token: cognito.token(ANA) });
+  it('GET /config mostra o teto, o padrão, o máximo, a cota de hoje e a carteira', async () => {
+    const { chamar, cognito, orcamento } = montar();
+    const token = cognito.token(ANA);
+    await chamar('POST /tarefas', { token, corpo: PEDIDO });
+    // A tarefa abre com a dona: a compra conta na cota dela (RF-41).
+    await orcamento.reservar('tarefa-0001', {
+      id: 'c1',
+      url: 'https://s/lugar/guia',
+      valor: 30_000,
+      criadaEm: new Date().toISOString(),
+    });
+    const resposta = await chamar('GET /config', { token });
     expect(resposta.json).toEqual({
       teto: '0.05',
       tetoPadrao: '0.05',
       tetoMaximo: '1',
+      podeMudarTeto: false,
+      cota: { diaria: '0.3', usada: '0.03', resta: '0.27' },
       carteira: CARTEIRA,
       rede: 'Base Sepolia',
     });
+    const admin = await chamar('GET /config', {
+      token: cognito.token(ANA, { 'cognito:groups': ['admin'] }),
+    });
+    expect(admin.json).toMatchObject({ podeMudarTeto: true });
+  });
+
+  it('só quem é do grupo admin muda o teto pela api (RF-41)', async () => {
+    const { chamar, cognito, orcamento } = montar();
+    const resposta = await chamar('PUT /config/teto', {
+      token: cognito.token(ANA),
+      corpo: { teto: '0' },
+    });
+    expect(resposta.statusCode).toBe(403);
+    expect(await orcamento.tetoConfigurado()).toBe(50_000);
   });
 
   it('sem o KMS, o GET /config mostra o teto e a carteira vazia', async () => {
@@ -756,7 +792,7 @@ describe('configuração do teto (RF-29, RF-30)', () => {
 
   it('PUT muda o teto das próximas tarefas; as abertas mantêm o delas', async () => {
     const { chamar, cognito, orcamento } = montar();
-    const token = cognito.token(ANA);
+    const token = cognito.token(ANA, { 'cognito:groups': ['admin'] });
     await chamar('POST /tarefas', { token, corpo: PEDIDO });
 
     const resposta = await chamar('PUT /config/teto', { token, corpo: { teto: '0.03' } });
@@ -777,7 +813,7 @@ describe('configuração do teto (RF-29, RF-30)', () => {
 
   it('PUT recusa teto inválido, acima do máximo ou com campos a mais', async () => {
     const { chamar, cognito, orcamento } = montar();
-    const token = cognito.token(ANA);
+    const token = cognito.token(ANA, { 'cognito:groups': ['admin'] });
     for (const corpo of [
       { teto: 'abc' },
       { teto: '-1' },

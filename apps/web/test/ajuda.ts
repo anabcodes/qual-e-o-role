@@ -275,6 +275,8 @@ export function apiFalsa(respostas: (Resposta | Partial<Tarefa>)[] = []) {
         teto,
         tetoPadrao: '0.05',
         tetoMaximo: '1',
+        podeMudarTeto: true,
+        cota: { diaria: '0.3', usada: '0.12', resta: '0.18' },
         carteira: null,
         rede: 'Base Sepolia',
       }),

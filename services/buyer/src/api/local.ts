@@ -17,7 +17,8 @@ export function loginLocal(
   const autenticar: Autenticar = (authorization) => {
     const token = /^Bearer ([A-Za-z0-9_-]{16,})$/.exec(authorization?.trim() ?? '')?.[1];
     const pessoa = token === undefined ? undefined : tokens.get(token);
-    return Promise.resolve(pessoa === undefined ? undefined : { id: pessoa });
+    // No servidor local só há quem roda o projeto: é a administradora.
+    return Promise.resolve(pessoa === undefined ? undefined : { id: pessoa, admin: true });
   };
 
   return {
