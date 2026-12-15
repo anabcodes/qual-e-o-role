@@ -218,7 +218,9 @@ export function apiFalsa(respostas: (Resposta | Partial<Tarefa>)[] = []) {
   const tarefas = new Map<string, Tarefa>();
   const conversas = new Map<string, ConversaGravada>();
   let numeroDaConversa = 0;
-  let relogio = Date.parse('2026-12-14T20:00:00.000Z');
+  // O relógio da api falsa parte da hora real do teste: a lista agrupa as conversas pela data de
+  // hoje ("Hoje", "Ontem"), e uma data fixa quebrava o teste depois da meia-noite em UTC (na CI).
+  let relogio = Date.now();
   const agora = () => new Date((relogio += 60_000)).toISOString();
   // Meus lugares (M6): como a api de verdade, salva pelo id com os dados do lugar das respostas.
   let salvos: LugarSalvo[] = [];
