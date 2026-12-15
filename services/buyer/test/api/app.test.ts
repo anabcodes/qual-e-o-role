@@ -520,14 +520,15 @@ describe('Meus lugares (M6)', () => {
       tipo: 'Parque',
       lat: parque?.lat,
       lon: parque?.lon,
+      estado: 'quero_ir',
       salvoEm: INICIO.toISOString(),
     });
     avancar(60_000);
     await chamar('PUT /meus-lugares/{lugarId}', { token, lugarId: outro().id });
-    // Salvar de novo o mesmo lugar não duplica.
+    // Salvar de novo o mesmo lugar não duplica nem muda a data em que foi salvo.
     await chamar('PUT /meus-lugares/{lugarId}', { token, lugarId: PARQUE });
     const lista = await chamar('GET /meus-lugares', { token });
-    expect((lista.json.lugares as { id: string }[]).map((l) => l.id)).toEqual([PARQUE, outro().id]);
+    expect((lista.json.lugares as { id: string }[]).map((l) => l.id)).toEqual([outro().id, PARQUE]);
 
     const removido = await chamar('DELETE /meus-lugares/{lugarId}', { token, lugarId: PARQUE });
     expect(removido.json).toEqual({ removido: PARQUE });
@@ -570,6 +571,84 @@ describe('Meus lugares (M6)', () => {
     });
     expect(resposta.statusCode).toBe(400);
     expect(salvos.itens.size).toBe(0);
+  });
+
+  it('Quero ir e Já fui (M10): troca o estado sem mudar a data, e o estado continua', async () => {
+    const { chamar, cognito, avancar } = montar();
+    const token = cognito.token(ANA);
+    await chamar('PUT /meus-lugares/{lugarId}', { token, lugarId: PARQUE });
+    avancar(60_000);
+
+    const jaFui = await chamar('PUT /meus-lugares/{lugarId}', {
+      token,
+      lugarId: PARQUE,
+      corpo: { estado: 'ja_fui' },
+    });
+    expect(jaFui.json.lugar).toMatchObject({ estado: 'ja_fui', salvoEm: INICIO.toISOString() });
+    // Salvar de novo sem estado não volta para Quero ir.
+    const deNovo = await chamar('PUT /meus-lugares/{lugarId}', { token, lugarId: PARQUE });
+    expect(deNovo.json.lugar).toMatchObject({ estado: 'ja_fui' });
+    // Um lugar novo já pode ser salvo direto como Já fui.
+    const novo = await chamar('PUT /meus-lugares/{lugarId}', {
+      token,
+      lugarId: outro().id,
+      corpo: { estado: 'ja_fui' },
+    });
+    expect(novo.json.lugar).toMatchObject({ estado: 'ja_fui' });
+    const deVolta = await chamar('PUT /meus-lugares/{lugarId}', {
+      token,
+      lugarId: PARQUE,
+      corpo: { estado: 'quero_ir' },
+    });
+    expect(deVolta.json.lugar).toMatchObject({ estado: 'quero_ir' });
+  });
+
+  it('Quero ir e Já fui (M10): estado inválido é recusado, e cada pessoa tem o seu', async () => {
+    const { chamar, cognito, salvos } = montar();
+    const invalido = await chamar('PUT /meus-lugares/{lugarId}', {
+      token: cognito.token(ANA),
+      lugarId: PARQUE,
+      corpo: { estado: 'favorito' },
+    });
+    expect(invalido.statusCode).toBe(400);
+
+    await chamar('PUT /meus-lugares/{lugarId}', { token: cognito.token(BIA), lugarId: PARQUE });
+    await chamar('PUT /meus-lugares/{lugarId}', {
+      token: cognito.token(ANA),
+      lugarId: PARQUE,
+      corpo: { estado: 'ja_fui' },
+    });
+    expect((await salvos.listar(BIA))[0]?.estado).toBe('quero_ir');
+    expect((await salvos.listar(ANA))[0]?.estado).toBe('ja_fui');
+  });
+
+  it('Quero ir e Já fui (M10): a lista da própria pessoa vai ao agente', async () => {
+    const { chamar, cognito, eventosDoAgente } = montar();
+    const daAna = cognito.token(ANA);
+    await chamar('PUT /meus-lugares/{lugarId}', { token: daAna, lugarId: PARQUE });
+    await chamar('PUT /meus-lugares/{lugarId}', {
+      token: daAna,
+      lugarId: outro().id,
+      corpo: { estado: 'ja_fui' },
+    });
+    await chamar('PUT /meus-lugares/{lugarId}', {
+      token: cognito.token(BIA),
+      lugarId: outro().id,
+    });
+
+    await chamar('POST /tarefas', { token: daAna, corpo: PEDIDO });
+    expect(eventosDoAgente[0]?.salvos).toEqual([
+      {
+        id: PARQUE,
+        nome: CIDADE.lugares.find((l) => l.id === PARQUE)?.nome,
+        tipo: 'Parque',
+        estado: 'quero_ir',
+      },
+      expect.objectContaining({ id: outro().id, estado: 'ja_fui' }),
+    ]);
+    // Sem nada salvo, o pedido vai sem a lista.
+    await chamar('POST /tarefas', { token: cognito.token('sub-caio'), corpo: PEDIDO });
+    expect(eventosDoAgente[1]).not.toHaveProperty('salvos');
   });
 
   it('para no limite por pessoa, mas deixa salvar de novo um que já está lá', async () => {

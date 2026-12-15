@@ -554,7 +554,7 @@ describe('Meus lugares (M6)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Meus lugares' }));
     const tela = screen.getByRole('dialog', { name: 'Meus lugares' });
-    const lista = within(tela).getByRole('list', { name: 'Lugares salvos' });
+    const lista = within(tela).getByRole('list', { name: 'Quero ir' });
     within(lista).getByText('Morada dos Baís');
     within(lista).getByText('Av. Noroeste, 5140');
     expect(
@@ -613,6 +613,71 @@ describe('Meus lugares (M6)', () => {
     expect(screen.getAllByRole('alert')).toHaveLength(1);
     fireEvent.click(within(tela).getByRole('button', { name: 'Tentar de novo' }));
     await within(tela).findByText(/Você ainda não salvou nenhum lugar/);
+  });
+});
+
+describe('Quero ir e Já fui (M10)', () => {
+  async function salvarMorada(api: ReturnType<typeof apiFalsa>) {
+    abrir(api);
+    fireEvent.change(screen.getByLabelText('Sua mensagem'), { target: { value: 'parque' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar' }));
+    await screen.findByText('Separei 3 lugares perto de você.');
+    const morada = screen.getByRole('article', { name: '2. Morada dos Baís' });
+    fireEvent.click(await within(morada).findByRole('button', { name: 'Salvar Morada dos Baís' }));
+    return within(morada).findByRole('group', { name: 'Você já foi a Morada dos Baís?' });
+  }
+
+  it('o cartão salvo começa em Quero ir e troca para Já fui', async () => {
+    const api = apiFalsa([RESULTADO]);
+    const grupo = await salvarMorada(api);
+    const queroIr = within(grupo).getByRole('button', { name: 'Quero ir' });
+    expect(queroIr.getAttribute('aria-pressed')).toBe('true');
+    // Tocar no estado que já está marcado não chama a api.
+    fireEvent.click(queroIr);
+    expect(api.salvarLugar).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(within(grupo).getByRole('button', { name: 'Já fui' }));
+    await waitFor(() => {
+      expect(
+        within(grupo).getByRole('button', { name: 'Já fui' }).getAttribute('aria-pressed'),
+      ).toBe('true');
+    });
+    expect(api.salvarLugar).toHaveBeenLastCalledWith('b', 'ja_fui');
+  });
+
+  it('Meus lugares separa em abas, com a contagem, e move entre elas', async () => {
+    const api = apiFalsa([RESULTADO]);
+    await salvarMorada(api);
+    fireEvent.click(screen.getByRole('button', { name: 'Meus lugares' }));
+    const tela = screen.getByRole('dialog', { name: 'Meus lugares' });
+    const abaQuero = within(tela).getByRole('tab', { name: 'Quero ir (1)' });
+    expect(abaQuero.getAttribute('aria-selected')).toBe('true');
+    within(tela).getByRole('list', { name: 'Quero ir' });
+
+    fireEvent.click(
+      within(tela).getByRole('button', { name: 'Marcar Morada dos Baís como Já fui' }),
+    );
+    await within(tela).findByRole('tab', { name: 'Já fui (1)' });
+    within(tela).getByText(/Nada em Quero ir/);
+
+    fireEvent.click(within(tela).getByRole('tab', { name: 'Já fui (1)' }));
+    const lista = within(tela).getByRole('list', { name: 'Já fui' });
+    fireEvent.click(
+      within(lista).getByRole('button', { name: 'Voltar Morada dos Baís para Quero ir' }),
+    );
+    await within(tela).findByText(/Nada em Já fui/);
+    within(tela).getByRole('tab', { name: 'Quero ir (1)' });
+  });
+
+  it('avisa quando não consegue trocar o estado', async () => {
+    const api = apiFalsa([RESULTADO]);
+    const grupo = await salvarMorada(api);
+    api.salvarLugar.mockRejectedValueOnce(new SemConexao());
+    fireEvent.click(within(grupo).getByRole('button', { name: 'Já fui' }));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/Não consegui mudar agora/);
+    expect(
+      within(grupo).getByRole('button', { name: 'Quero ir' }).getAttribute('aria-pressed'),
+    ).toBe('true');
   });
 });
 

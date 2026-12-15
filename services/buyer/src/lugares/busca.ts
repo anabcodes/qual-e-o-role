@@ -146,6 +146,8 @@ export function meSurpreenda(
   cidade: Cidade,
   contexto: Contexto,
   sortear: () => number = Math.random,
+  /** Lugares que só entram se não houver outro, como os "Já fui" da pessoa (M10). */
+  evitar: ReadonlySet<string> = new Set(),
 ): Resultado | undefined {
   const contagem = new Map<string, number>();
   for (const lugar of cidade.lugares) {
@@ -159,7 +161,9 @@ export function meSurpreenda(
   const raros = new Set(
     tiposPerto.slice(0, Math.max(1, Math.ceil(tiposPerto.length * FRACAO_RARA))),
   );
-  const sorteaveis = proximos.filter((r) => raros.has(r.tipo));
+  const dosRaros = proximos.filter((r) => raros.has(r.tipo));
+  const novos = dosRaros.filter((r) => !evitar.has(r.id));
+  const sorteaveis = novos.length > 0 ? novos : dosRaros;
 
   return sorteaveis[Math.min(Math.floor(sortear() * sorteaveis.length), sorteaveis.length - 1)];
 }

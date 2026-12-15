@@ -19,7 +19,12 @@ import {
 import { historicoDe, tarefasAnteriores } from '../conversas/historico.js';
 import { localizarPorNome, lugarMaisPerto, lugarPorId } from '../lugares/busca.js';
 import { type Cidade, cidadeQueCobre } from '../lugares/cidade.js';
-import { LIMITE_DE_LUGARES, type RepositorioDeLugaresSalvos } from '../lugares/salvos.js';
+import {
+  ESTADOS_DO_LUGAR,
+  LIMITE_DE_LUGARES,
+  type RepositorioDeLugaresSalvos,
+} from '../lugares/salvos.js';
+import { listaParaOAgente } from '../lugares/lista.js';
 import { CABECALHOS_DA_PAGINA, paginaDaVotacao, paginaDeAviso } from '../votacoes/pagina.js';
 import {
   DURACAO_DA_VOTACAO_MS,
@@ -97,8 +102,14 @@ const ESQUEMA_DA_POSICAO = z.strictObject({
 const ESQUEMA_DO_NOME = z.strictObject({ nome: z.string().trim().min(3).max(120) });
 /** O id do lugar no Overture (GERS): letras, números e hífens. */
 const ID_DO_LUGAR = z.string().regex(/^[A-Za-z0-9-]{1,64}$/);
-/** Salvar não leva corpo: os dados do lugar vêm do arquivo da cidade, nunca do navegador. */
-const ESQUEMA_DE_SALVAR = z.union([z.undefined(), z.strictObject({})]);
+/**
+ * Salvar leva no máximo o estado (Quero ir ou Já fui, M10): os dados do lugar vêm do arquivo da
+ * cidade, nunca do navegador.
+ */
+const ESQUEMA_DE_SALVAR = z.union([
+  z.undefined(),
+  z.strictObject({ estado: z.enum(ESTADOS_DO_LUGAR).optional() }),
+]);
 
 function json(statusCode: number, corpo: unknown): RespostaHttp {
   return {
@@ -346,6 +357,8 @@ export function criarApiDoBuyer(dependencias: DependenciasDaApi) {
         const lidas = await Promise.all(
           tarefasAnteriores(falas).map((anteriorId) => dependencias.tarefas.ler(anteriorId)),
         );
+        // Quero ir e Já fui (M10): a lista da própria pessoa vai ao agente, lida aqui.
+        const salvos = listaParaOAgente(await dependencias.salvos.listar(pessoa.id));
         const compradas = compradasQueValem(
           lidas
             .filter((t) => t?.dono === pessoa.id)
@@ -360,6 +373,7 @@ export function criarApiDoBuyer(dependencias: DependenciasDaApi) {
             ...(posicao && { posicao }),
             ...(historico.length > 0 && { historico }),
             ...(compradas.length > 0 && { compradas }),
+            ...(salvos.length > 0 && { salvos }),
           });
         } catch {
           // Uma conversa nova que nem começou não fica na lista.
@@ -480,11 +494,12 @@ export function criarApiDoBuyer(dependencias: DependenciasDaApi) {
       case 'PUT /meus-lugares/{lugarId}': {
         const lugarId = ID_DO_LUGAR.safeParse(evento.pathParameters?.lugarId);
         if (!lugarId.success) return erro(404, 'Lugar não encontrado.');
-        if (!ESQUEMA_DE_SALVAR.safeParse(lerCorpo(evento)).success) {
-          return erro(400, 'Pedido inválido.');
-        }
+        const corpo = ESQUEMA_DE_SALVAR.safeParse(lerCorpo(evento));
+        if (!corpo.success) return erro(400, 'Pedido inválido.');
         const lugar = lugarPorId(await dependencias.cidades(), lugarId.data);
         if (!lugar) return erro(404, 'Lugar não encontrado.');
+        // Trocar o estado mantém a data em que o lugar foi salvo (e a ordem da lista).
+        const atual = (await dependencias.salvos.listar(pessoa.id)).find((l) => l.id === lugar.id);
         const salvo = {
           id: lugar.id,
           nome: lugar.nome,
@@ -492,7 +507,8 @@ export function criarApiDoBuyer(dependencias: DependenciasDaApi) {
           lat: lugar.lat,
           lon: lugar.lon,
           ...(lugar.endereco !== undefined && { endereco: lugar.endereco }),
-          salvoEm: agora().toISOString(),
+          estado: corpo.data?.estado ?? atual?.estado ?? 'quero_ir',
+          salvoEm: atual?.salvoEm ?? agora().toISOString(),
         };
         const resultado = await dependencias.salvos.salvar(pessoa.id, salvo);
         if (resultado === 'cheio') {

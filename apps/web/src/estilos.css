@@ -1701,3 +1701,52 @@ p {
 .botao-votacao {
   min-height: 44px;
 }
+
+/* Quero ir e Já fui (M10): os dois botões do cartão salvo e as abas de Meus lugares. */
+.estado-do-lugar {
+  display: inline-flex;
+  border: 1px solid var(--borda-2);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--branco);
+}
+.estado-do-lugar button {
+  min-height: 36px;
+  padding: 0 12px;
+  border: 0;
+  background: transparent;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--texto-2);
+  cursor: pointer;
+}
+.estado-do-lugar button + button {
+  border-left: 1px solid var(--borda-2);
+}
+.estado-do-lugar button[aria-pressed='true'] {
+  background: var(--verde-claro);
+  color: var(--texto-forte);
+}
+.abas {
+  display: flex;
+  gap: 6px;
+  margin: 0 0 8px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--fundo-2);
+}
+.aba {
+  flex: 1;
+  min-height: 38px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  font-weight: 600;
+  color: var(--texto-2);
+  cursor: pointer;
+}
+.aba[aria-selected='true'] {
+  background: var(--branco);
+  color: var(--texto-forte);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 8%);
+}

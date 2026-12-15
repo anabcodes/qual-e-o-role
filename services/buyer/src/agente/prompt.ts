@@ -28,6 +28,10 @@ export interface ContextoDaTarefa {
     lugar?: string;
     lugarId?: string;
   }[];
+  /** Quero ir (M10): "Nome (tipo)" dos lugares que a pessoa salvou para conhecer. */
+  queroIr?: string[];
+  /** Quantos lugares a pessoa marcou como Já fui (M10). */
+  jaFui?: number;
 }
 
 const NOME_DA_OFERTA = { ficha: 'Ficha', guia: 'Guia', clima: 'Clima' } as const;
@@ -42,6 +46,22 @@ function listaDoJaComprado(jaComprado: NonNullable<ContextoDaTarefa['jaComprado'
     return `- ${NOME_DA_OFERTA[c.oferta]}${onde}, consultado às ${c.consultadoAs}`;
   });
   return `\n\n# Já comprado nesta conversa\n${linhas.join('\n')}`;
+}
+
+/**
+ * Quero ir e Já fui (M10): o agente usa a lista em toda recomendação. Os nomes do Quero ir vão
+ * no prompt; os do Já fui, só como marca nos resultados das buscas, para gastar menos tokens.
+ */
+function listaDaPessoa(queroIr: readonly string[], jaFui: number): string {
+  if (queroIr.length === 0 && jaFui === 0) return '';
+  const lista =
+    queroIr.length > 0 ? `\nQuero ir: ${queroIr.join('; ')}.` : '\nA lista Quero ir está vazia.';
+  return `\n\n# Lista da pessoa
+A pessoa salvou lugares em "Meus lugares": ${String(queroIr.length)} em "Quero ir" e ${String(jaFui)} em "Já fui". Nos resultados das buscas, salvo: "quero_ir" marca um lugar que ela quer conhecer e salvo: "ja_fui" um onde ela já foi. Use isso em toda recomendação:
+- Quando um lugar "quero_ir" combina com o pedido (e com o tempo, se você comprou o Clima), mostre-o primeiro e diga por quê ("você salvou para ir").
+- Um lugar "ja_fui" pode entrar, avisando ("você já foi; que tal voltar?"), mas não em todas as opções: mostre pelo menos um lugar novo para a pessoa, quando a busca tiver.
+- Em "Me surpreenda", a surpresa é um lugar novo; me_surpreenda já evita os "ja_fui".
+- Se a pessoa pedir algo da lista dela, busque com buscar_lugares (com um modo de raio maior, se precisar) e mostre os marcados "quero_ir". Cite só os que vierem da busca.${lista}`;
 }
 
 /**
@@ -98,5 +118,5 @@ As compras são pagas em USDC de teste e saem do teto desta tarefa. Veja preços
 Escreva em português do Brasil, curto e simpático, em poucas frases. Use linguagem neutra: não presuma o gênero da pessoa (evite palavras como "sozinho", "sozinha", "animado" ou "animada" dirigidas a ela). Para destacar o nome de um lugar, use **negrito**; não use outra formatação (títulos, links ou tabelas). Diga por que cada lugar combina com o pedido e o que cada compra mudou. Não liste preços nem o total gasto: o app mostra isso.
 
 # Agora
-São ${contexto.hora} (${NOME_DO_PERIODO[contexto.periodo]}) no horário local. ${onde}${listaDoJaComprado(contexto.jaComprado ?? [])}`;
+São ${contexto.hora} (${NOME_DO_PERIODO[contexto.periodo]}) no horário local. ${onde}${listaDoJaComprado(contexto.jaComprado ?? [])}${listaDaPessoa(contexto.queroIr ?? [], contexto.jaFui ?? 0)}`;
 }

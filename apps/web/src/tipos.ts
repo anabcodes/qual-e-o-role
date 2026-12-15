@@ -11,7 +11,7 @@ export type {
   Resposta,
 } from '../../../services/buyer/src/agente/tarefa.js';
 export type { Pergunta } from '../../../services/buyer/src/agente/ferramentas.js';
-export type { LugarSalvo } from '../../../services/buyer/src/lugares/salvos.js';
+export type { EstadoDoLugar, LugarSalvo } from '../../../services/buyer/src/lugares/salvos.js';
 export type { ClimaECeu, Hora } from '../../../services/seller/src/fontes/metno.js';
 export type { Ficha } from '../../../services/seller/src/fontes/wikidata.js';
 export type { Guia } from '../../../services/seller/src/fontes/wikipedia.js';

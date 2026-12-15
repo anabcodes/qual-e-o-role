@@ -15,6 +15,7 @@ import {
   type Resultado,
 } from '../lugares/busca.js';
 import { type Cidade, cidadeQueCobre } from '../lugares/cidade.js';
+import type { EstadoDoLugar } from '../lugares/salvos.js';
 import { CATEGORIAS, COMPANHIAS, PERIODOS, type Periodo, TIPOS } from '../lugares/tipos.js';
 import { aindaVale, type Comprada } from './memoria.js';
 import { catalogoParaModelo, entregaParaModelo, horaLocal } from './resumo.js';
@@ -29,6 +30,10 @@ export const LIMITES = {
   perguntas: 1,
   /** Lugares mostrados na resposta. */
   lugares: 5,
+  /** Lugares que uma busca devolve ao modelo. */
+  resultados: 10,
+  /** "Quero ir" da pessoa que entram numa busca além dos resultados, se combinam com ela (M10). */
+  queroIrAMais: 3,
 } as const;
 
 export type IdDaOferta = 'ficha' | 'guia' | 'clima';
@@ -101,7 +106,14 @@ export class Sessao {
     readonly cidades: readonly Cidade[],
     /** O que pedidos anteriores da conversa já compraram e ainda vale (M1.1). */
     readonly anteriores: readonly Comprada[] = [],
+    /** Quero ir e Já fui (M10): o estado de cada lugar salvo pela pessoa, pelo id. */
+    readonly salvos: ReadonlyMap<string, EstadoDoLugar> = new Map(),
   ) {}
+
+  /** Os ids dos lugares onde a pessoa já foi. */
+  jaFui(): ReadonlySet<string> {
+    return new Set([...this.salvos].flatMap(([id, estado]) => (estado === 'ja_fui' ? [id] : [])));
+  }
 
   /** Um dado já comprado antes nesta conversa, pela URL ou pelo lugar, que ainda vale agora. */
   compradaAntes(oferta: IdDaOferta, chave: { url?: string; lugarId?: string }, agora: Date) {
@@ -151,15 +163,37 @@ const contextoDaBusca = z.object({
   grupoGrande: z.boolean().optional().describe('Verdadeiro para grupos de 6 pessoas ou mais.'),
 });
 
-/** O que o modelo vê de um lugar: só o necessário para escolher. */
-function lugarParaModelo(lugar: Resultado) {
+/**
+ * O que o modelo vê de um lugar: só o necessário para escolher, e se a pessoa salvou o lugar
+ * como Quero ir ou Já fui (M10).
+ */
+function lugarParaModelo(lugar: Resultado, salvos: ReadonlyMap<string, EstadoDoLugar>) {
+  const salvo = salvos.get(lugar.id);
   return {
     id: lugar.id,
     nome: lugar.nome,
     tipo: lugar.nomeDoTipo,
     distanciaKm: lugar.distanciaKm,
     arLivre: lugar.arLivre,
+    ...(salvo !== undefined && { salvo }),
   };
+}
+
+/**
+ * Os melhores resultados da busca e, depois deles, os "Quero ir" da pessoa que também combinam
+ * com a busca (no raio, no tipo e no período), para o agente poder sugerir o que ela quer
+ * conhecer mesmo quando o lugar não ficou entre os primeiros (M10).
+ */
+export function comOsQueroIr(
+  ordenados: readonly Resultado[],
+  salvos: ReadonlyMap<string, EstadoDoLugar>,
+): Resultado[] {
+  const primeiros = ordenados.slice(0, LIMITES.resultados);
+  const aMais = ordenados
+    .slice(LIMITES.resultados)
+    .filter((l) => salvos.get(l.id) === 'quero_ir')
+    .slice(0, LIMITES.queroIrAMais);
+  return [...primeiros, ...aMais];
 }
 
 function usdc(unidades: number): string {
@@ -245,17 +279,21 @@ export function criarFerramentas(sessao: Sessao, dependencias: DependenciasDasFe
       const onde = ondeBuscar();
       if ('estado' in onde) return onde;
       const { filtro, padroes } = contexto(entrada, onde.posicao);
-      const lugares = buscarLugares(onde.cidade, {
-        ...filtro,
-        ...(entrada.categoria !== undefined && { categoria: entrada.categoria }),
-        ...(entrada.tipos !== undefined && { tipos: entrada.tipos }),
-      });
+      const lugares = comOsQueroIr(
+        buscarLugares(onde.cidade, {
+          ...filtro,
+          ...(entrada.categoria !== undefined && { categoria: entrada.categoria }),
+          ...(entrada.tipos !== undefined && { tipos: entrada.tipos }),
+          limite: Number.MAX_SAFE_INTEGER,
+        }),
+        sessao.salvos,
+      );
       registrar(lugares, padroes);
       const modo = filtro.modo ?? 'a_pe';
       return {
         raioKm: RAIO_POR_MODO[modo],
         modo: NOME_DO_MODO[modo],
-        lugares: lugares.map(lugarParaModelo),
+        lugares: lugares.map((l) => lugarParaModelo(l, sessao.salvos)),
         ...(lugares.length === 0 && {
           dica: 'Nenhum lugar no raio. Tente outro tipo, outra categoria ou um modo com raio maior.',
         }),
@@ -275,10 +313,11 @@ export function criarFerramentas(sessao: Sessao, dependencias: DependenciasDasFe
       const onde = ondeBuscar();
       if ('estado' in onde) return onde;
       const { filtro, padroes } = contexto(entrada, onde.posicao);
-      const lugar = meSurpreenda(onde.cidade, filtro, dependencias.sortear);
+      // A surpresa é um lugar novo para a pessoa: um "Já fui" só sai se não houver outro (M10).
+      const lugar = meSurpreenda(onde.cidade, filtro, dependencias.sortear, sessao.jaFui());
       if (!lugar) return { lugar: null, dica: 'Nada no raio. Tente um modo com raio maior.' };
       registrar([lugar], padroes);
-      return { lugar: lugarParaModelo(lugar) };
+      return { lugar: lugarParaModelo(lugar, sessao.salvos) };
     },
   });
 

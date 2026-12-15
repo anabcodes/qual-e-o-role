@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ESQUEMA_DA_LISTA } from '../lugares/lista.js';
 import { COMPRADAS_NO_MAXIMO, ESQUEMA_DA_COMPRADA } from './memoria.js';
 
 export const ID_DA_TAREFA = /^[A-Za-z0-9-]{8,64}$/;
@@ -36,4 +37,6 @@ export const ESQUEMA_DO_EVENTO = z.strictObject({
   posicao: POSICAO.optional(),
   historico: HISTORICO.optional(),
   compradas: z.array(ESQUEMA_DA_COMPRADA).max(COMPRADAS_NO_MAXIMO).optional(),
+  /** Quero ir e Já fui (M10), de Meus lugares da pessoa. */
+  salvos: ESQUEMA_DA_LISTA.optional(),
 });

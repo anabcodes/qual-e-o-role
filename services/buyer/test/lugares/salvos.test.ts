@@ -24,6 +24,7 @@ const lugar = (id: string, salvoEm: string): LugarSalvo => ({
   tipo: 'Museu',
   lat: -20.45,
   lon: -54.57,
+  estado: 'quero_ir',
   salvoEm,
 });
 
@@ -59,6 +60,26 @@ describe('LugaresSalvosDynamo (M6)', () => {
       pk: 'usuario#ana',
       sk: 'lugar#a',
     });
+  });
+
+  it('um lugar salvo antes do M10, sem estado, conta como Quero ir; o Já fui se mantém', async () => {
+    const semEstado: Partial<LugarSalvo> = lugar('a', '2026-12-14T10:00:00Z');
+    delete semEstado.estado;
+    dynamo.on(QueryCommand).resolves({
+      Items: [
+        { pk: 'usuario#ana', sk: 'lugar#a', ...semEstado },
+        {
+          pk: 'usuario#ana',
+          sk: 'lugar#b',
+          ...lugar('b', '2026-12-14T09:00:00Z'),
+          estado: 'ja_fui',
+        },
+      ],
+    });
+    const lista = await new LugaresSalvosDynamo('meus-lugares', new DynamoDBClient({})).listar(
+      'ana',
+    );
+    expect(lista.map((l) => l.estado)).toEqual(['quero_ir', 'ja_fui']);
   });
 
   it('grava com a chave da pessoa e para no limite, mas atualiza um que já existe', async () => {
