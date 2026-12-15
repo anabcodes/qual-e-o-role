@@ -1,6 +1,12 @@
 import { Duration, RemovalPolicy, Validations } from 'aws-cdk-lib';
 import * as cognito from 'aws-cdk-lib/aws-cognito';
 import { Construct } from 'constructs';
+import { emailDoCodigo, emailDoConvite } from './emails.js';
+
+export interface AuthProps {
+  /** O endereço do site publicado (Amplify ou CloudFront), para o botão dos e-mails (M16). */
+  siteUrl?: string;
+}
 
 /** Login só por convite (RF-34): ninguém cria conta sozinho. */
 export class Auth extends Construct {
@@ -8,8 +14,10 @@ export class Auth extends Construct {
   /** Cliente do frontend (SPA): sem segredo, login por SRP. */
   readonly clienteWeb: cognito.UserPoolClient;
 
-  constructor(scope: Construct, id: string) {
+  constructor(scope: Construct, id: string, props: AuthProps = {}) {
     super(scope, id);
+    const convite = emailDoConvite(props.siteUrl);
+    const codigo = emailDoCodigo(props.siteUrl);
 
     this.userPool = new cognito.UserPool(this, 'UserPool', {
       selfSignUpEnabled: false,
@@ -21,6 +29,13 @@ export class Auth extends Construct {
         email: { required: true, mutable: true },
       },
       autoVerify: { email: true },
+      // Os e-mails no estilo do site (M16). Mudá-los não recria o User Pool.
+      userInvitation: { emailSubject: convite.assunto, emailBody: convite.corpo },
+      userVerification: {
+        emailStyle: cognito.VerificationEmailStyle.CODE,
+        emailSubject: codigo.assunto,
+        emailBody: codigo.corpo,
+      },
       accountRecovery: cognito.AccountRecovery.EMAIL_ONLY,
       passwordPolicy: {
         minLength: 12,
