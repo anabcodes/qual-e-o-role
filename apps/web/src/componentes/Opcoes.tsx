@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ErroDaApi, type ApiDoBuyer } from '../api.js';
+import type { ConfigDoBuyer } from '../tipos.js';
 import { usdc } from '../formatos.js';
 import { IconeCadeado, IconeFechar } from './Icones.js';
 
@@ -19,9 +20,41 @@ function normalizar(valor: string): string {
   return String(Number(valor));
 }
 
+/** A cota de hoje (RF-41): quanto a pessoa já usou da parte dela da carteira do app. */
+function CotaDeHoje({ cota }: { cota: ConfigDoBuyer['cota'] }) {
+  const diaria = Number(cota.diaria);
+  const usada = Number(cota.usada);
+  const porcento = diaria > 0 ? Math.min(100, Math.round((usada / diaria) * 100)) : 100;
+  return (
+    <div className="cota">
+      <div className="cota-topo">
+        <h2>Sua cota de hoje</h2>
+        <span className="cota-resta">
+          {Number(cota.resta) > 0 ? `restam ${usdc(cota.resta)}` : 'acabou por hoje'}
+        </span>
+      </div>
+      <div
+        className="cota-barra"
+        role="meter"
+        aria-label="Cota de hoje usada"
+        aria-valuemin={0}
+        aria-valuemax={diaria}
+        aria-valuenow={usada}
+        aria-valuetext={`${usdc(cota.usada)} de ${usdc(cota.diaria)} USDC de teste`}
+      >
+        <span style={{ width: `${String(porcento)}%` }} />
+      </div>
+      <p className="suave">
+        {usdc(cota.usada)} de {usdc(cota.diaria)} USDC de teste. As compras saem da carteira do app,
+        e cada pessoa tem uma cota por dia, que volta à meia-noite.
+      </p>
+    </div>
+  );
+}
+
 /**
- * O teto de gasto por pedido (RF-29). Ele só muda aqui, nunca pelo chat: o agente não tem
- * ferramenta para isso.
+ * O teto de gasto por pedido (RF-29) e a cota de hoje (RF-41). O teto só muda aqui, e só para
+ * quem administra o app; nunca pelo chat: o agente não tem ferramenta para isso.
  */
 export function Opcoes({
   api,
@@ -32,6 +65,7 @@ export function Opcoes({
   aoFechar: () => void;
   aoSair: () => void;
 }) {
+  const [config, setConfig] = useState<ConfigDoBuyer>();
   const [teto, setTeto] = useState<string>();
   const [escolhido, setEscolhido] = useState<string>();
   const [erro, setErro] = useState<string>();
@@ -45,6 +79,7 @@ export function Opcoes({
       .lerConfig()
       .then((config) => {
         if (!ativo) return;
+        setConfig(config);
         setTeto(normalizar(config.teto));
         setEscolhido(normalizar(config.teto));
       })
@@ -79,6 +114,8 @@ export function Opcoes({
   };
 
   const fora = escolhido !== undefined && !TETOS.includes(escolhido);
+  // Até a configuração chegar, a tela não oferece a troca.
+  const podeMudar = config?.podeMudarTeto === true;
   return (
     <div className="fundo-do-dialogo">
       <div role="dialog" aria-modal="true" aria-labelledby="opcoes-titulo" className="dialogo">
@@ -105,29 +142,39 @@ export function Opcoes({
           <p className="teto-valor">
             <span>{escolhido === undefined ? '…' : usdc(escolhido)}</span> USDC de teste
           </p>
-          <div role="radiogroup" aria-label="Teto" className="tetos">
-            {TETOS.map((valor) => (
-              <button
-                key={valor}
-                type="button"
-                role="radio"
-                aria-checked={escolhido === valor}
-                disabled={escolhido === undefined}
-                onClick={() => {
-                  setEscolhido(valor);
-                }}
-              >
-                {valor === '0' ? '0' : usdc(valor)}
-              </button>
-            ))}
-          </div>
-          <p className="caixa-suave">
-            {escolhido === '0'
-              ? 'Compras desligadas. Você vê só o que é grátis: nome, tipo, distância e fonte de cada lugar.'
-              : fora
-                ? 'Esse teto foi configurado fora da tela. Escolha um dos valores acima para trocar.'
-                : (DICAS[escolhido ?? ''] ?? '')}
-          </p>
+          {config !== undefined && !podeMudar && (
+            <p className="caixa-suave">
+              Quem define o teto é quem administra o app. Ele vale para todos os pedidos.
+            </p>
+          )}
+          {podeMudar && (
+            <div role="radiogroup" aria-label="Teto" className="tetos">
+              {TETOS.map((valor) => (
+                <button
+                  key={valor}
+                  type="button"
+                  role="radio"
+                  aria-checked={escolhido === valor}
+                  disabled={escolhido === undefined}
+                  onClick={() => {
+                    setEscolhido(valor);
+                  }}
+                >
+                  {valor === '0' ? '0' : usdc(valor)}
+                </button>
+              ))}
+            </div>
+          )}
+          {podeMudar && (
+            <p className="caixa-suave">
+              {escolhido === '0'
+                ? 'Compras desligadas. Você vê só o que é grátis: nome, tipo, distância e fonte de cada lugar.'
+                : fora
+                  ? 'Esse teto foi configurado fora da tela. Escolha um dos valores acima para trocar.'
+                  : (DICAS[escolhido ?? ''] ?? '')}
+            </p>
+          )}
+          {config !== undefined && <CotaDeHoje cota={config.cota} />}
           <div className="ofertas">
             <span className="rotulo">O que pode ser comprado</span>
             <p>
@@ -152,7 +199,8 @@ export function Opcoes({
           <p className="caixa-cadeado">
             <IconeCadeado tamanho={18} />
             <span>
-              O teto só muda aqui. Se alguém pedir no chat pra gastar mais, o agente não aumenta.
+              O teto e a cota só mudam fora do chat. Se alguém pedir no chat pra gastar mais, o
+              agente não aumenta.
             </span>
           </p>
           {erro !== undefined && (
@@ -166,16 +214,18 @@ export function Opcoes({
             Sair da conta
           </button>
           <button type="button" className="botao-secundario" onClick={aoFechar}>
-            Cancelar
+            {config !== undefined && !podeMudar ? 'Voltar' : 'Cancelar'}
           </button>
-          <button
-            type="button"
-            className="botao"
-            disabled={escolhido === undefined || salvando}
-            onClick={() => void salvar()}
-          >
-            Salvar
-          </button>
+          {(config === undefined || podeMudar) && (
+            <button
+              type="button"
+              className="botao"
+              disabled={escolhido === undefined || salvando}
+              onClick={() => void salvar()}
+            >
+              Salvar
+            </button>
+          )}
         </div>
       </div>
     </div>

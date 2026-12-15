@@ -462,6 +462,8 @@ describe('opções avançadas', () => {
       teto: '0.10',
       tetoPadrao: '0.05',
       tetoMaximo: '1',
+      podeMudarTeto: true,
+      cota: { diaria: '0.3', usada: '0', resta: '0.3' },
       carteira: null,
       rede: 'Base Sepolia',
     });
@@ -478,6 +480,42 @@ describe('opções avançadas', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Opções avançadas' }));
     expect((await screen.findByRole('alert')).textContent).toContain('Não consegui ler o teto');
     fireEvent.click(screen.getByRole('button', { name: 'Fechar' }));
+  });
+});
+
+describe('cota e teto (RF-41)', () => {
+  it('quem administra vê a cota de hoje e muda o teto', async () => {
+    abrir();
+    fireEvent.click(screen.getByRole('button', { name: 'Opções avançadas' }));
+    const dialogo = screen.getByRole('dialog', { name: 'Opções avançadas' });
+    const barra = await within(dialogo).findByRole('meter', { name: 'Cota de hoje usada' });
+    expect(barra.getAttribute('aria-valuetext')).toBe('0,12 de 0,30 USDC de teste');
+    within(dialogo).getByText('restam 0,18');
+    within(dialogo).getByRole('radiogroup', { name: 'Teto' });
+    within(dialogo).getByRole('button', { name: 'Salvar' });
+  });
+
+  it('a pessoa convidada vê o teto e a cota, mas não muda o teto', async () => {
+    const api = apiFalsa();
+    api.lerConfig.mockResolvedValueOnce({
+      teto: '0.05',
+      tetoPadrao: '0.05',
+      tetoMaximo: '1',
+      podeMudarTeto: false,
+      cota: { diaria: '0.3', usada: '0.3', resta: '0' },
+      carteira: null,
+      rede: 'Base Sepolia',
+    });
+    abrir(api);
+    fireEvent.click(screen.getByRole('button', { name: 'Opções avançadas' }));
+    const dialogo = screen.getByRole('dialog', { name: 'Opções avançadas' });
+    await within(dialogo).findByText(/Quem define o teto é quem administra o app/);
+    within(dialogo).getByText('acabou por hoje');
+    expect(within(dialogo).queryByRole('radiogroup')).toBeNull();
+    expect(within(dialogo).queryByRole('button', { name: 'Salvar' })).toBeNull();
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Voltar' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(api.definirTeto).not.toHaveBeenCalled();
   });
 });
 

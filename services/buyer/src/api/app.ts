@@ -63,7 +63,7 @@ export interface RespostaHttp {
 export interface DependenciasDaApi {
   autenticar: Autenticar;
   tarefas: RepositorioDeTarefas;
-  orcamento: Pick<Orcamento, 'abrir' | 'tetoConfigurado' | 'definirTeto'>;
+  orcamento: Pick<Orcamento, 'abrir' | 'tetoConfigurado' | 'definirTeto' | 'usoDaCota'>;
   /** Dispara o agente sem esperar a resposta (invocação assíncrona da Lambda). */
   iniciarAgente: (evento: PedidoDaTarefa) => Promise<void>;
   /** Endereço da carteira do buyer, para as Opções avançadas. */
@@ -353,8 +353,9 @@ export function criarApiDoBuyer(dependencias: DependenciasDaApi) {
           { id, dono: pessoa.id, conversaId, criadaEm: criadaEm.toISOString() },
           validade,
         );
-        // O teto da tarefa é copiado da configuração agora (RF-29) e não muda depois.
-        await dependencias.orcamento.abrir(id, criadaEm);
+        // O teto da tarefa é copiado da configuração agora (RF-29) e não muda depois. As compras
+        // contam também na cota diária da pessoa (RF-41).
+        await dependencias.orcamento.abrir(id, criadaEm, pessoa.id);
 
         // O histórico e os dados comprados nos pedidos anteriores saem da conversa gravada
         // (M1.1, M8). As tarefas de outra pessoa são ignoradas, como se não existissem.
@@ -459,7 +460,10 @@ export function criarApiDoBuyer(dependencias: DependenciasDaApi) {
       }
 
       case 'GET /config': {
-        const teto = await dependencias.orcamento.tetoConfigurado();
+        const [teto, uso] = await Promise.all([
+          dependencias.orcamento.tetoConfigurado(),
+          dependencias.orcamento.usoDaCota(pessoa.id, agora()),
+        ]);
         let carteira: string | null = null;
         try {
           carteira = await dependencias.enderecoDaCarteira();
@@ -470,12 +474,20 @@ export function criarApiDoBuyer(dependencias: DependenciasDaApi) {
           teto: usdc(teto),
           tetoPadrao: usdc(TETO_PADRAO),
           tetoMaximo: usdc(TETO_MAXIMO),
+          // A carteira é uma só, do app: só quem administra muda o teto (RF-41).
+          podeMudarTeto: pessoa.admin,
+          cota: {
+            diaria: usdc(uso.cota),
+            usada: usdc(Math.min(uso.usado, uso.cota)),
+            resta: usdc(Math.max(0, uso.cota - uso.usado)),
+          },
           carteira,
           rede: 'Base Sepolia',
         });
       }
 
       case 'PUT /config/teto': {
+        if (!pessoa.admin) return erro(403, 'Só quem administra o app muda o teto.');
         const pedido = ESQUEMA_DO_TETO.safeParse(lerCorpo(evento));
         if (!pedido.success) return erro(400, 'Informe o teto em USDC, por exemplo "0.05".');
         let unidades: number;

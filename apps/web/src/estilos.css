@@ -1968,6 +1968,40 @@ p {
 .tetos button:active {
   transform: scale(0.95);
 }
+/* A cota de hoje (RF-41): uma barra que enche conforme a pessoa usa a parte dela. */
+.cota {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.cota-topo {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.cota-topo h2 {
+  margin: 0;
+}
+.cota-resta {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--laranja-texto);
+  font-variant-numeric: tabular-nums;
+}
+.cota-barra {
+  height: 10px;
+  border-radius: 999px;
+  background: var(--fundo-3);
+  overflow: hidden;
+}
+.cota-barra span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--amarelo), var(--laranja));
+  transition: width 0.6s var(--mola);
+}
 .caixa-suave {
   padding: 12px 14px;
   border-radius: 14px;
