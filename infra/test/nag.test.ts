@@ -1,6 +1,6 @@
 import * as iam from 'aws-cdk-lib/aws-iam';
 import { describe, expect, it } from 'vitest';
-import { comNag, montarStack } from './helpers.js';
+import { API_URL, comNag, montarStack } from './helpers.js';
 
 describe('cdk-nag AwsSolutions', () => {
   it.each([
@@ -10,6 +10,18 @@ describe('cdk-nag AwsSolutions', () => {
     ['com CloudFront, sem conta', true, true],
   ])('sintetiza sem achados sem justificativa (%s)', (_nome, cloudfront, semConta) => {
     const { app } = montarStack({ cloudfront, semConta });
+    expect(() => comNag(app).synth()).not.toThrow();
+  });
+
+  it.each([
+    ['com Amplify, sem o repasse da votação', undefined],
+    ['com Amplify e o repasse da votação', API_URL],
+  ])('sintetiza sem achados sem justificativa (%s)', (_nome, apiUrl) => {
+    const { app } = montarStack({
+      amplify: true,
+      semConta: true,
+      ...(apiUrl !== undefined && { apiUrl }),
+    });
     expect(() => comNag(app).synth()).not.toThrow();
   });
 

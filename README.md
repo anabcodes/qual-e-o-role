@@ -12,6 +12,8 @@ por x402 só a informação que muda a resposta, dentro de um teto por pedido.**
 ![TypeScript](https://img.shields.io/badge/TypeScript-Node%2024-3178C6?logo=typescript&logoColor=white)
 ![React](https://img.shields.io/badge/Frontend-React%2019-61DAFB?logo=react&logoColor=black)
 
+**🌐 [Abrir o app](https://main.d32kty6qw338rq.amplifyapp.com)** · acesso só por convite
+
 </div>
 
 ---
@@ -67,7 +69,7 @@ flowchart TB
     G(["👥 Grupo, sem conta"])
     X(["🧾 Qualquer cliente x402"])
 
-    WEB["💻 Site React + Vite<br/>localhost:5173 (ou CloudFront)"]
+    WEB["💻 Site React + Vite<br/>Amplify Hosting ou localhost:5173"]
     COG["🔐 Cognito<br/>só por convite"]
 
     subgraph APIGW["🚪 API Gateway (HTTP API)"]
@@ -175,7 +177,7 @@ lugares; o Guia é mais rico, mas só existe para lugares conhecidos. O **Clima 
 
 | Cenário | Para quem | Conta AWS? |
 | --- | --- | --- |
-| [**A. Avaliar o projeto**](#a-avaliar-o-projeto) | testar o backend que já está na AWS, rodando só o site | ❌ só Node |
+| [**A. Avaliar o projeto**](#a-avaliar-o-projeto) | usar o app que já está no ar, pelo navegador | ❌ nada a instalar |
 | [**B. Rodar e testar do zero**](#b-rodar-e-testar-a-partir-de-um-clone-limpo) | conferir o código e os testes, sem AWS | ❌ só Node |
 | [**C. Deploy na sua conta**](#c-deploy-manual-na-sua-conta) | recriar toda a infraestrutura | ✅ a sua |
 
@@ -185,26 +187,31 @@ lugares; o Guia é mais rico, mas só existe para lugares conhecidos. O **Clima 
 
 ### A. Avaliar o projeto
 
-Os serviços locais ficam **desligados**: o site, na sua máquina, fala direto com a API na AWS.
+O app está no ar, no **Amplify Hosting**, e fala com a API na AWS. Não precisa clonar nem instalar nada.
 
 **1. Peça um convite** abrindo uma [issue](https://github.com/anabcodes/qual-e-o-role/issues/new) com o e-mail
 que vai usar (ou pelo canal da avaliação). Chega por e-mail uma senha temporária, que vale 3 dias.
 
-**2. Rode o site apontado para a AWS:**
+**2. Abra <https://main.d32kty6qw338rq.amplifyapp.com>**, entre com o convite e crie a senha nova (12
+caracteres, com maiúscula, minúscula, número e símbolo). Permita a localização, ou escolha um ponto em Campo
+Grande no "Mudar": é a cidade coberta.
+
+<details>
+<summary>Rodar o site na sua máquina, contra a mesma API</summary>
 
 ```bash
 npm ci
-npm run dev:aws -w apps/web
+npm run dev:aws -w apps/web   # http://localhost:5173
 ```
 
 O `dev:aws` usa o [`apps/web/public/config.aws.json`](apps/web/public/config.aws.json), que já vem no
-repositório com a API e o login publicados. Não precisa criar nem editar nenhum arquivo.
+repositório com a API e o login publicados. Use exatamente `http://localhost:5173`: é a única origem local que
+o CORS da API aceita.
 
 > 🔒 **Não são segredos:** são os ids que todo site com Cognito entrega ao navegador (o cliente é público, sem
 > secret). Sem um convite, levam só ao login e a respostas `401`.
 
-**3. Abra http://localhost:5173** (exatamente esse endereço: é a única origem que o CORS da API aceita), entre
-com o convite e crie a senha nova (12 caracteres, com maiúscula, minúscula, número e símbolo).
+</details>
 
 ### B. Rodar e testar a partir de um clone limpo
 
@@ -252,10 +259,15 @@ deploy recusa seguir sem eles. Depois do deploy:
 | Teto fora do chat | `TABELA_ORCAMENTO=<TabelaOrcamento> npm run teto -w services/buyer -- 0.03` |
 | Cota diária por pessoa | `TABELA_ORCAMENTO=<TabelaOrcamento> npm run cota -w services/buyer -- 0.30` |
 | Teto pela tela (admin) | `aws cognito-idp admin-add-user-to-group --user-pool-id <UserPoolId> --username <e-mail> --group-name admin` |
-| Site | copiar a saída `ConfigLocal` para `apps/web/public/config.aws.json` e `npm run dev:aws -w apps/web` |
+| Site local | copiar a saída `ConfigLocal` para `apps/web/public/config.aws.json` e `npm run dev:aws -w apps/web` |
+| Site no ar (Amplify) | `npm run build:aws -w apps/web` e `AMPLIFY_APP_ID=<AmplifyAppId> npm run publicar-site -w infra` |
 
-Com permissão para o CloudFront, `-c cloudfront=true` cria também o bucket do site e a distribuição, e o CORS
-passa a aceitar esse domínio. Para remover: `npx cdk destroy`. A chave KMS, o User Pool e as tabelas de tarefas,
+O site no ar usa o **Amplify Hosting** sem Git: o deploy ganha `-c amplify=true -c apiUrl=<ApiUrl>` (a saída
+`ApiUrl` de um deploy anterior), e o build sobe à mão, num zip, sem minutos de build. O Amplify cuida da
+própria distribuição, então não precisa de permissão de CloudFront, e o custo é só o espaço e o tráfego do site
+(centavos por mês neste uso). Com o `apiUrl`, o Amplify repassa `/v/*` para a API, e o link da votação fica no
+domínio do site. Com permissão para o CloudFront, `-c cloudfront=true` cria em vez disso o bucket do site e a
+distribuição, e o CORS passa a aceitar esse domínio. Para remover: `npx cdk destroy`. A chave KMS, o User Pool e as tabelas de tarefas,
 orçamento, conversas e lugares ficam **retidos de propósito**, para não perder a carteira nem dados por engano.
 
 ---
@@ -466,7 +478,7 @@ acima do global (US$ 1/5).
 | Job (obrigatório no PR) | O que faz |
 | --- | --- |
 | `quality` | Prettier, ESLint (`strictTypeChecked`), `tsc` estrito e Vitest com cobertura ≥ 80% (hoje ~96%, 478 testes) |
-| `infra` | `cdk synth` com o **cdk-nag** e testes de asserção nas variantes com e sem CloudFront |
+| `infra` | `cdk synth` com o **cdk-nag** e testes de asserção nas variantes local, Amplify e CloudFront |
 | `semgrep` | regras padrão e regras próprias de IAM no CDK ([`.semgrep/`](.semgrep/)) |
 | `secrets` | gitleaks |
 | `workflows` | zizmor nos workflows (Actions fixadas por SHA, permissões mínimas) |

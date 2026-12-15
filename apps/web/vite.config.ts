@@ -1,19 +1,33 @@
+import { copyFileSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
 
 /**
- * `npm run dev:aws`: o site local usa o public/config.aws.json (a API e o login na AWS) no lugar do
- * config.json, sem mexer nele. Os valores não são segredos: são os que todo site com Cognito
- * entrega ao navegador.
+ * Modo `aws`: o site usa o public/config.aws.json (a API e o login na AWS) no lugar do config.json,
+ * sem mexer nele. Os valores não são segredos: são os que todo site com Cognito entrega ao
+ * navegador.
+ *
+ * - `npm run dev:aws`: o servidor local responde o config.json com o config.aws.json;
+ * - `npm run build:aws` (M15): o build sai com o config.aws.json no lugar do config.json, pronto
+ *   para o Amplify, e sem a cópia do config.aws.json.
  */
 function configDaAws(): Plugin {
+  let saida = 'dist';
   return {
     name: 'config-da-aws',
+    configResolved(config) {
+      saida = join(config.root, config.build.outDir);
+    },
     configureServer(server) {
       server.middlewares.use((req, _res, next) => {
         if (req.url?.startsWith('/config.json')) req.url = '/config.aws.json';
         next();
       });
+    },
+    closeBundle() {
+      copyFileSync(join(saida, 'config.aws.json'), join(saida, 'config.json'));
+      rmSync(join(saida, 'config.aws.json'));
     },
   };
 }

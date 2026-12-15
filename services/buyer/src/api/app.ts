@@ -80,6 +80,11 @@ export interface DependenciasDaApi {
   novoId?: () => string;
   /** O id aleatório do aparelho que vota, guardado num cookie. */
   novoVotante?: () => string;
+  /**
+   * O endereço do site no Amplify (M15), que repassa `/v/*` para esta api: o link da votação usa
+   * o domínio do site. Sem ele, o link usa o domínio da própria api.
+   */
+  enderecoDoSite?: string;
 }
 
 /** O maior teto que a tela aceita: o mesmo limite de uma compra só (politica.ts). */
@@ -584,7 +589,9 @@ export function criarApiDoBuyer(dependencias: DependenciasDaApi) {
           return erro(400, 'Esta resposta não tem opções suficientes para uma votação.');
         }
         const dominio = dominioDe(evento);
-        const linkDa = (id: string) => `${local(dominio) ? 'http' : 'https'}://${dominio}/v/${id}`;
+        const base =
+          dependencias.enderecoDoSite ?? `${local(dominio) ? 'http' : 'https'}://${dominio}`;
+        const linkDa = (id: string) => `${base}/v/${id}`;
         const criadaEm = agora();
         // A mesma resposta tem uma votação só enquanto ela vale: pedir de novo (outro aparelho,
         // página recarregada) devolve o mesmo link, sem criar outra nem contar no limite (M13).

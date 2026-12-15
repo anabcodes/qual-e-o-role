@@ -10,6 +10,7 @@ import {
   enderecoPeloKms,
   iniciarPelaLambda,
   lerConfigApi,
+  lerEnderecoDoSite,
 } from '../../src/api/lambda.js';
 import { kmsFalso } from '../carteira/kms-falso.js';
 import { CLIENTE_ID, USER_POOL_ID } from './cognito-falso.js';
@@ -45,6 +46,18 @@ describe('Lambda da api do buyer', () => {
     expect(() => lerConfigApi({ ...AMBIENTE, FUNCAO_AGENTE: '' })).toThrow('FUNCAO_AGENTE');
     const dependencias = dependenciasDaAws(lerConfigApi(AMBIENTE));
     expect(dependencias.tarefas).toBeInstanceOf(TarefasDynamo);
+  });
+
+  it('o endereço do site (M15) é opcional e só aceita https sem caminho', () => {
+    expect(lerEnderecoDoSite({})).toBeUndefined();
+    expect(lerEnderecoDoSite({ ENDERECO_DO_SITE: ' ' })).toBeUndefined();
+    const site = 'https://main.d1abc.amplifyapp.com';
+    expect(lerEnderecoDoSite({ ENDERECO_DO_SITE: site })).toBe(site);
+    expect(dependenciasDaAws(lerConfigApi(AMBIENTE), site).enderecoDoSite).toBe(site);
+    expect(dependenciasDaAws(lerConfigApi(AMBIENTE)).enderecoDoSite).toBeUndefined();
+    for (const ruim of ['http://site.com', 'https://site.com/v', 'https://a.com?x=1']) {
+      expect(() => lerEnderecoDoSite({ ENDERECO_DO_SITE: ruim })).toThrow('ENDERECO_DO_SITE');
+    }
   });
 
   it('sem token, o handler responde 401 antes de falar com a AWS', async () => {

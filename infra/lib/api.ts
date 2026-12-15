@@ -11,8 +11,8 @@ export interface ApiProps {
   funcoes: Funcoes;
   userPool: cognito.UserPool;
   clienteWeb: cognito.UserPoolClient;
-  /** Origem do frontend (CloudFront ou o site local), a única liberada no CORS. */
-  origemWeb: string;
+  /** Origens do frontend (CloudFront, Amplify ou o site local), as únicas liberadas no CORS. */
+  origensWeb: string[];
 }
 
 /** Rotas públicas do seller (x402, sem login, RF-22) e rotas do buyer (token do Cognito, RF-35). */
@@ -60,7 +60,7 @@ export class Api extends Construct {
     this.httpApi = new apigw.HttpApi(this, 'HttpApi', {
       createDefaultStage: false,
       corsPreflight: {
-        allowOrigins: [props.origemWeb],
+        allowOrigins: props.origensWeb,
         allowMethods: [
           apigw.CorsHttpMethod.GET,
           apigw.CorsHttpMethod.POST,
