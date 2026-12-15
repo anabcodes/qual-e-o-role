@@ -40,7 +40,9 @@ function respostaCom(nomes: string[]): Resposta {
   } as unknown as Resposta;
 }
 
-async function montar(opcoes: { limites?: { porDia: number; votantes: number } } = {}) {
+async function montar(
+  opcoes: { limites?: { porDia: number; votantes: number }; enderecoDoSite?: string } = {},
+) {
   const cognito = cognitoFalso();
   const tarefas = new TarefasEmMemoria();
   const votacoes = new VotacoesEmMemoria(opcoes.limites);
@@ -60,6 +62,7 @@ async function montar(opcoes: { limites?: { porDia: number; votantes: number } }
     agora: () => agora,
     novoId: () => `votacao-${String(++ids).padStart(4, '0')}`,
     novoVotante: () => `aparelho-${String(++votantes).padStart(12, '0')}`,
+    ...(opcoes.enderecoDoSite !== undefined && { enderecoDoSite: opcoes.enderecoDoSite }),
   });
 
   // Uma tarefa concluída da Ana, com três lugares, e uma da Bia.
@@ -239,6 +242,18 @@ describe('criar a votação (M9)', () => {
     const { criar, cognito } = await montar();
     const resposta = await criar(cognito.token(ANA), 'tarefa-ana-1', 'localhost:4022');
     expect(resposta.json.url).toBe('http://localhost:4022/v/votacao-0001');
+  });
+
+  it('com o site no Amplify, o link usa o domínio do site, que repassa /v/* (M15)', async () => {
+    const site = 'https://main.d1abc.amplifyapp.com';
+    const { criar, cognito, pagina, votar } = await montar({ enderecoDoSite: site });
+    const resposta = await criar(cognito.token(ANA), 'tarefa-ana-1');
+    expect(resposta.json.url).toBe(`${site}/v/votacao-0001`);
+    // O resto não muda: a página e o voto usam caminhos relativos, que valem no domínio do site.
+    expect((await pagina('votacao-0001')).body).toContain('action="/v/votacao-0001/voto"');
+    const voto = await votar('votacao-0001', '0');
+    expect(voto.headers.location).toBe('/v/votacao-0001?votou=1');
+    expect(voto.cookies?.[0]).toContain('Path=/v/votacao-0001');
   });
 });
 

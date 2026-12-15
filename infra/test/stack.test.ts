@@ -1,9 +1,10 @@
 import { Match, Template } from 'aws-cdk-lib/assertions';
 import { describe, expect, it } from 'vitest';
 import { MENSAGEM_FORA_DO_ESCOPO, TOPICOS_NEGADOS } from '../lib/guardrail.js';
+import { CABECALHOS_DO_SITE } from '../lib/site-amplify.js';
 import { ORIGEM_LOCAL, QualEORoleStack } from '../lib/stack.js';
 import { App } from 'aws-cdk-lib';
-import { configDeTeste, montarStack, PASTA_DAS_CIDADES } from './helpers.js';
+import { API_URL, configDeTeste, montarStack, PASTA_DAS_CIDADES } from './helpers.js';
 
 interface Recurso {
   Properties?: Record<string, unknown>;
@@ -333,6 +334,75 @@ describe('stack Qual é o rolê?', () => {
             pastaDasCidades: PASTA_DAS_CIDADES,
           }),
       ).toThrow('pastaDoSite');
+    });
+  });
+
+  describe('com Amplify (M15)', () => {
+    const amplify = (apiUrl?: string) =>
+      Template.fromStack(
+        montarStack({ amplify: true, ...(apiUrl !== undefined && { apiUrl }) }).stack,
+      );
+    const origensDoCors = (t: Template) => {
+      const api = Object.values(
+        t.findResources('AWS::ApiGatewayV2::Api') as Record<string, Recurso>,
+      );
+      return (api[0]?.Properties?.CorsConfiguration as { AllowOrigins: unknown[] }).AllowOrigins;
+    };
+    const ambienteDaApi = (t: Template) => {
+      const funcoes = Object.values(
+        t.findResources('AWS::Lambda::Function') as Record<string, Recurso>,
+      );
+      const api = funcoes.find((f) =>
+        JSON.stringify(f.Properties?.Environment).includes('TABELA_VOTACOES'),
+      );
+      return (api?.Properties?.Environment as { Variables: Record<string, unknown> }).Variables;
+    };
+
+    it('cria o app sem Git e a branch sem build automático, sem CloudFront na conta', () => {
+      const t = amplify();
+      t.resourceCountIs('AWS::CloudFront::Distribution', 0);
+      t.hasResourceProperties('AWS::Amplify::App', {
+        Platform: 'WEB',
+        CacheConfig: { Type: 'AMPLIFY_MANAGED' },
+        CustomHeaders: CABECALHOS_DO_SITE,
+      });
+      const app = Object.values(t.findResources('AWS::Amplify::App') as Record<string, Recurso>);
+      expect(app[0]?.Properties).not.toHaveProperty('Repository');
+      expect(app[0]?.Properties).not.toHaveProperty('BuildSpec');
+      t.hasResourceProperties('AWS::Amplify::Branch', {
+        BranchName: 'main',
+        Stage: 'PRODUCTION',
+        EnableAutoBuild: false,
+      });
+      t.hasOutput('SiteUrl', Match.anyValue());
+      t.hasOutput('AmplifyAppId', Match.anyValue());
+      t.hasOutput('ConfigLocal', Match.anyValue());
+    });
+
+    it('libera no CORS o domínio do Amplify e o localhost (dev:aws)', () => {
+      const origens = origensDoCors(amplify());
+      expect(origens).toHaveLength(2);
+      expect(JSON.stringify(origens[0])).toContain('DefaultDomain');
+      expect(origens[1]).toBe(ORIGEM_LOCAL);
+    });
+
+    it('sem o apiUrl, só a regra da página única, e o link da votação fica na api', () => {
+      const t = amplify();
+      t.hasResourceProperties('AWS::Amplify::App', {
+        CustomRules: [{ Source: '/<*>', Target: '/index.html', Status: '404-200' }],
+      });
+      expect(ambienteDaApi(t)).not.toHaveProperty('ENDERECO_DO_SITE');
+    });
+
+    it('com o apiUrl, repassa /v/* antes da regra da página única e o link usa o site', () => {
+      const t = amplify(API_URL);
+      t.hasResourceProperties('AWS::Amplify::App', {
+        CustomRules: [
+          { Source: '/v/<*>', Target: `${API_URL}/v/<*>`, Status: '200' },
+          { Source: '/<*>', Target: '/index.html', Status: '404-200' },
+        ],
+      });
+      expect(JSON.stringify(ambienteDaApi(t).ENDERECO_DO_SITE)).toContain('DefaultDomain');
     });
   });
 });

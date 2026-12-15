@@ -208,13 +208,15 @@ infra/             CDK
 docs/              requisitos e pipeline
 ```
 
-### Com e sem CloudFront
+### Onde fica o site: local, Amplify ou CloudFront
 
-A Ana ainda não tem permissão para o CloudFront. O CDK tem uma opção para publicar com ou sem ele:
+A Ana ainda não tem permissão para o CloudFront. O CDK tem três jeitos de publicar:
 
 ```bash
 cd infra
-npx cdk deploy -c sellerPayTo=0x... -c contatoUserAgent=...                      # padrão: sem CloudFront
+npx cdk deploy -c sellerPayTo=0x... -c contatoUserAgent=...                      # padrão: site local
+npx cdk deploy -c sellerPayTo=0x... -c contatoUserAgent=... -c amplify=true \
+  -c apiUrl=https://<id>.execute-api.us-east-1.amazonaws.com                      # site no Amplify (M15)
 npx cdk deploy -c sellerPayTo=0x... -c contatoUserAgent=... -c cloudfront=true   # quando a permissão sair
 ```
 
@@ -226,9 +228,15 @@ comando da Ana: pela CLI, o deploy recusa seguir sem eles. O `npm run synth` (ag
   - O frontend roda local (`npm run dev`) e fala com a API na AWS.
   - O CORS da API libera só `http://localhost:5173`.
   - O stack gera nas saídas os valores do `config.json` local.
+- **Com `amplify=true` (M15):** o stack cria um app do Amplify Hosting sem Git e sem build na AWS, que cuida da
+  própria distribuição (não pede permissão de CloudFront). O site sobe por envio manual, só da Ana:
+  `npm run build:aws -w apps/web` e `AMPLIFY_APP_ID=<saída AmplifyAppId> npm run publicar-site -w infra`. O CORS
+  libera o domínio do Amplify e o `localhost:5173`. Com o `apiUrl` (a saída `ApiUrl`), o Amplify repassa `/v/*`
+  para a API, e o link da votação usa o domínio do site. O `apiUrl` vem do contexto porque a regra do Amplify e o
+  CORS da API, tirados um do outro no mesmo deploy, formariam um ciclo que o CloudFormation recusa.
 - **Com `cloudfront=true`:** o stack cria também o bucket do site, a distribuição do CloudFront e a cópia do site, e
-  o CORS passa a liberar o domínio do CloudFront.
-- **Testes:** o synth e os testes de asserção rodam nas duas variantes.
+  o CORS passa a liberar o domínio do CloudFront. Não combina com `amplify=true`.
+- **Testes:** o synth, o cdk-nag e os testes de asserção rodam nas três variantes.
 - **Geolocalização:** a Geolocation API do navegador funciona nos dois casos, porque `localhost` conta como origem
   segura.
 
@@ -282,7 +290,7 @@ Atualize este quadro a cada passo concluído ou mudança de estado, na mesma bra
 | P9 · API e login | feito | PR #12 | — |
 | P10 · Frontend | feito | PR #13 | — |
 | P11 · Deploy | feito | primeiro deploy em 14/12/2026, com a correção do PR #14 | as conferências depois de cada deploy, nas pendências |
-| P12 · Evidências | em andamento | PR #28 (rascunho) | evidências da AWS (Ana) e revisão do README |
+| P12 · Evidências | em andamento | README no PR #28 | evidências da AWS (Ana) |
 
 ### Pendências registradas
 
@@ -291,6 +299,7 @@ O que foi descoberto num passo e precisa ser feito em outro. Ao concluir um item
 | Onde | Pendência | Descoberta em |
 | --- | --- | --- |
 | Ana, design | Ajustar o design ao M14: nas Opções avançadas, o bloco "Sua cota de hoje" com a barra (amarelo para laranja), "restam 0,18" ou "acabou por hoje" e a explicação ("As compras saem da carteira do app, e cada pessoa tem uma cota por dia, que volta à meia-noite."); para quem não é admin, o teto sem as opções, com "Quem define o teto é quem administra o app.", sem o "Salvar" e com "Voltar" no lugar de "Cancelar"; o cadeado com "O teto e a cota só mudam fora do chat." | M14 |
+| P11 | O site do M15 está no ar (`https://main.d32kty6qw338rq.amplifyapp.com`). A cada mudança no front: `npm run build:aws -w apps/web` e `AMPLIFY_APP_ID=d32kty6qw338rq npm run publicar-site -w infra`. Falta conferir: criar uma votação (o link vem no domínio do site), abrir em outro aparelho, votar, trocar o voto e ver a animação do `?votou=1`; se o voto ou o cookie não passarem pelo repasse, fazer o deploy sem o `apiUrl` (o link volta para o domínio da API). Conferir no Billing, depois de alguns dias, o custo do Amplify. | M15 |
 | P11 | Depois do deploy do M14: entrar no grupo `admin` (`aws cognito-idp admin-add-user-to-group --user-pool-id <UserPoolId> --username <seu e-mail> --group-name admin`), sair e entrar de novo no site (o token novo traz o grupo) e conferir que o teto muda pela tela; com uma conta convidada fora do grupo, ver a cota e o teto sem poder mudar. Conferir a cota com `TABELA_ORCAMENTO=<TabelaOrcamento> npm run cota -w services/buyer`. | M14 |
 | Ana, design | Ajustar o design ao M13: a página de entrada (sem sessão), com o selo "Em Campo Grande (MS)", o título "Do “não sei o que fazer” ao rolê decidido.", o botão "Entrar e achar meu rolê" com "Acesso só por convite.", o exemplo ilustrativo de conversa (a primeira dobra ocupa a tela inteira e a largura acompanha a tela, com margens proporcionais), "Como funciona" com os três passos e o rodapé branco com a marca, a frase do app, "O app" (Como funciona, Entrar, Acesso só por convite) e "Dados" (Overture Maps, OpenFreeMap e OpenStreetMap, MET Norway, Wikidata e Wikipedia); o login refeito: no computador, um painel claro à esquerda, no degradê de laranja suave para amarelo claro, com as ilustrações das categorias, do dado e da urna flutuando e a frase "Bora pro <rolê>?" com a palavra que troca (bar, parque, cinema, pôr do sol, museu, rolê de graça), e o cartão à direita com "Entrar" e "Que bom te ver por aqui.", o olho para mostrar a senha, a seta e os pontinhos de carregando nos botões e o link "Conhecer o Qual é o rolê?" embaixo; no celular, o painel fica em cima, menor. A urna da cédula virou uma ilustração no estilo das categorias e do dado (caixa laranja com degradê, tampa clara e uma cédula com ✓ pairando sobre a fenda, que cai na urna quando a votação abre), também no exemplo da página de entrada. A cédula da votação aberta ("Votação aberta!", "Mande o link para o grupo. Vale até amanhã, 20h05.", o link com "Copiar", sem outro botão). "Meus lugares" em linhas: a marca da aba (estrela ou ✓), o nome, o tipo e o endereço numa linha, "Já fui" ou "Ir de novo" (no celular, só o ícone) e o Maps e o Remover só com ícone; a contagem das abas num selo. | M13 |
 | P11 | Depois do deploy do M13: pôr uma resposta em votação, recarregar a página (o link continua na cédula) e tocar em "Pôr em votação" na mesma resposta em outro aparelho (vem o mesmo link). Sair da conta (volta à página de entrada). | M13 |
@@ -530,7 +539,8 @@ públicos do Cognito). Depois de um deploy que mude esses valores, atualizar o a
 | M11 · Respostas sem invenção e dados da cidade | planejado | — | começar quando a Ana pedir |
 | M12 · Visual novo | feito | PR #25, no ar | — |
 | M13 · Página de entrada, link da votação e Meus lugares | feito, no ar (deploy de 15/12/2026) | PR #26 | — |
-| M14 · Cota por pessoa e teto do admin | feito, no ar (deploy de 15/12/2026) | PR #27 | merge do PR e entrar no grupo `admin` |
+| M14 · Cota por pessoa e teto do admin | feito, no ar (deploy de 15/12/2026) | PR #27 | entrar no grupo `admin` (pendências) |
+| M15 · Site no Amplify | feito, no ar (deploy de 15/12/2026) | branch `feat/m15-amplify` | PR e o teste da votação pelo link do site (pendências) |
 
 ### M1 · Ajustes do prompt de compras
 
@@ -940,6 +950,34 @@ públicos do Cognito). Depois de um deploy que mude esses valores, atualizar o a
 - **Pronto quando:** testes cobrem a cota somada entre tarefas, por pessoa, a devolução ao liberar, a virada do
   dia, o bloqueio antes de assinar, o `403` sem o grupo e a tela das duas pessoas; depois do deploy da Ana, a
   conta dela no grupo `admin`.
+
+### M15 · Site no Amplify
+
+- **Quem faz:** agente. O deploy e a publicação do site são só da Ana.
+- **Por quê:** o site só rodava no computador de quem tinha o repositório (`npm run dev:aws`), porque a Ana não
+  tem permissão para o CloudFront. O Amplify Hosting cuida da própria distribuição, e a Ana quer o site no ar
+  praticamente de graça (análise de 15/12/2026).
+- **Decisões da Ana (15/12/2026):** Amplify por envio manual, sem ligar ao GitHub (o deploy continua manual, RNF-07,
+  e não há minutos de build para pagar); sem WAF, domínio próprio nem SSR; e o link da votação no domínio do site,
+  junto com este passo.
+- **O que foi feito:**
+  - `infra/lib/site-amplify.ts`: o app (`WEB`, sem repositório, cache `AMPLIFY_MANAGED`, com os cookies na chave,
+    porque a página da votação depende do cookie), a branch `main` sem build automático, os cabeçalhos de
+    segurança do CloudFront e as regras: `/v/<*>` repassado para a API (só com o `apiUrl`) e a página única
+    (`404-200` para o `index.html`). Saídas `SiteUrl` e `AmplifyAppId`;
+  - CORS com o domínio do Amplify e o `localhost:5173`; `-c amplify=true` e `-c cloudfront=true` não andam juntos;
+  - a api do buyer monta o link da votação com o `ENDERECO_DO_SITE`, que o CDK só põe quando há o repasse. Sem
+    ele, o link continua no domínio da API. A página e o voto já usavam caminhos relativos;
+  - `npm run build:aws -w apps/web`: o build sai com o `config.aws.json` no lugar do `config.json`;
+  - `npm run publicar-site -w infra`: confere que o build é o da AWS, monta o zip (sem o `zip` do sistema: o
+    Compress-Archive do Windows PowerShell grava `\` nos caminhos), cria a implantação, envia o zip e a inicia.
+- **Custo esperado:** só o espaço guardado (cerca de US$ 0,023 por GB por mês, e o site tem poucos MB) e o
+  tráfego servido (cerca de US$ 0,15 por GB; o mapa vem do OpenFreeMap, não do Amplify). Conferir na página de
+  preços do Amplify.
+- **Regras do passo:** synth, cdk-nag e testes nas três variantes; o SDK do Amplify simulado nos testes. Nada é
+  recriado no deploy: o app e a branch são recursos novos, e o CORS só ganha origens. Deploy: só a Ana.
+- **Pronto quando:** testes verdes; depois do deploy da Ana, o site abre no domínio do Amplify, o login funciona
+  e uma votação criada lá recebe e troca votos pelo link no domínio do site.
 
 ## 8. Futuro
 

@@ -87,8 +87,22 @@ export function enderecoPeloKms(kms: KMSClient, chaveId: string): () => Promise<
   };
 }
 
-export function dependenciasDaAws(config: ConfigApi): DependenciasDaApi {
+/**
+ * O endereço do site no Amplify (M15), opcional: só existe quando o Amplify repassa `/v/*` para a
+ * api. Só aceita https, sem caminho, para o link da votação não apontar para outro lugar.
+ */
+export function lerEnderecoDoSite(env: Record<string, string | undefined>): string | undefined {
+  const valor = env.ENDERECO_DO_SITE?.trim() ?? '';
+  if (valor === '') return undefined;
+  if (!/^https:\/\/[a-z0-9.-]+$/i.test(valor)) {
+    throw new Error('ENDERECO_DO_SITE precisa ser https://<domínio>, sem caminho.');
+  }
+  return valor;
+}
+
+export function dependenciasDaAws(config: ConfigApi, enderecoDoSite?: string): DependenciasDaApi {
   return {
+    ...(enderecoDoSite !== undefined && { enderecoDoSite }),
     autenticar: autenticacao(verificadorCognito(config.userPoolId, config.clienteWebId)),
     tarefas: new TarefasDynamo(config.tabelaTarefas),
     orcamento: new OrcamentoDynamo(config.tabelaOrcamento),
@@ -108,7 +122,9 @@ let instancia: ((evento: EventoHttp) => Promise<RespostaHttp>) | undefined;
  * (`/v/{id}`) são públicas: quem recebe o link vota sem conta (M9).
  */
 export async function api(evento: EventoHttp): Promise<RespostaHttp> {
-  instancia ??= criarApiDoBuyer(dependenciasDaAws(lerConfigApi(process.env)));
+  instancia ??= criarApiDoBuyer(
+    dependenciasDaAws(lerConfigApi(process.env), lerEnderecoDoSite(process.env)),
+  );
   try {
     return await instancia(evento);
   } catch {

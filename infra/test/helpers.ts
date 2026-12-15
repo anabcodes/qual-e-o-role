@@ -34,13 +34,21 @@ export const PASTA_DAS_CIDADES = fileURLToPath(
  * Monta o stack com as mesmas flags do cdk.json. O empacotamento das Lambdas fica de fora
  * (os testes olham o template, não o código); o `npm run synth` empacota de verdade.
  */
+/** Uma API publicada qualquer, para o Amplify repassar `/v/*` (M15). */
+export const API_URL = 'https://abc123defg.execute-api.us-east-1.amazonaws.com';
+
 export function montarStack({
   cloudfront = false,
+  amplify = false,
+  apiUrl,
   semConta = false,
-}: { cloudfront?: boolean; semConta?: boolean } = {}): { app: App; stack: QualEORoleStack } {
+}: { cloudfront?: boolean; amplify?: boolean; apiUrl?: string; semConta?: boolean } = {}): {
+  app: App;
+  stack: QualEORoleStack;
+} {
   const app = new App({ context: { ...context, 'aws:cdk:bundling-stacks': [] } });
   const stack = new QualEORoleStack(app, 'Teste', {
-    config: configDeTeste({ cloudfront }),
+    config: configDeTeste({ cloudfront, amplify, ...(apiUrl !== undefined && { apiUrl }) }),
     pastaDasCidades: PASTA_DAS_CIDADES,
     ...(cloudfront && { pastaDoSite: PASTA_DO_SITE }),
     env: { region: REGIAO, ...(!semConta && { account: CONTA }) },

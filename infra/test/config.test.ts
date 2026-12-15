@@ -17,7 +17,32 @@ describe('lerConfig', () => {
       sellerPayTo: PAY_TO_DO_SYNTH,
       contatoUserAgent: CONTATO_DO_SYNTH,
       cloudfront: false,
+      amplify: false,
     });
+  });
+
+  it('o Amplify (M15): ligado por texto ou booleano, e nunca junto com o CloudFront', () => {
+    expect(lerConfig(de({ ...BASE, amplify: 'true' }), false).amplify).toBe(true);
+    expect(lerConfig(de({ ...BASE, amplify: true }), false).amplify).toBe(true);
+    expect(() => lerConfig(de({ ...BASE, amplify: true, cloudfront: 'true' }), false)).toThrow(
+      'Escolha um jeito',
+    );
+  });
+
+  it('o apiUrl só com o Amplify e só no formato da saída ApiUrl', () => {
+    const api = 'https://abc123defg.execute-api.us-east-1.amazonaws.com';
+    expect(lerConfig(de({ ...BASE, amplify: 'true', apiUrl: api }), false).apiUrl).toBe(api);
+    expect(lerConfig(de({ ...BASE, amplify: 'true' }), false)).not.toHaveProperty('apiUrl');
+    expect(() => lerConfig(de({ ...BASE, apiUrl: api }), false)).toThrow('-c amplify=true');
+    for (const ruim of [
+      `${api}/`,
+      'https://exemplo.com',
+      'http://abc123defg.execute-api.us-east-1.amazonaws.com',
+    ]) {
+      expect(() => lerConfig(de({ ...BASE, amplify: 'true', apiUrl: ruim }), false)).toThrow(
+        'saída ApiUrl',
+      );
+    }
   });
 
   it('pela CLI, exige o endereço do seller e o contato', () => {
