@@ -299,7 +299,7 @@ O que foi descoberto num passo e precisa ser feito em outro. Ao concluir um item
 | Onde | Pendência | Descoberta em |
 | --- | --- | --- |
 | Ana, design | Ajustar o design ao M14: nas Opções avançadas, o bloco "Sua cota de hoje" com a barra (amarelo para laranja), "restam 0,18" ou "acabou por hoje" e a explicação ("As compras saem da carteira do app, e cada pessoa tem uma cota por dia, que volta à meia-noite."); para quem não é admin, o teto sem as opções, com "Quem define o teto é quem administra o app.", sem o "Salvar" e com "Voltar" no lugar de "Cancelar"; o cadeado com "O teto e a cota só mudam fora do chat." | M14 |
-| P11 | Depois do deploy do M16 (o mesmo comando do M15, com `-c amplify=true -c apiUrl=<ApiUrl>`, para o botão levar ao site): reenviar um convite para conferir o e-mail novo (`aws cognito-idp admin-create-user --user-pool-id <UserPoolId> --username <e-mail> --message-action RESEND`, só para quem ainda não entrou) e pedir "Esqueci a senha" para ver o código. Conferir no Gmail e no celular. | M16 |
+| P11 | O convite do M16 já chegou no estilo novo. Falta conferir o e-mail do código: no login do site, "Esqueci a senha" com uma conta convidada. | M16 |
 | Ana, design | Pôr no design os dois e-mails do M16, feitos direto no código (`infra/lib/emails.ts`): o convite ("Bora achar seu rolê? 🎉", o e-mail e a senha temporária num quadro laranja-claro, "Entrar no app" e a regra da senha nova) e o código ("Seu código chegou", o código num quadro amarelo-claro e "Voltar ao app"), com a marca em texto, a faixa laranja para amarelo e o rodapé. | M16 |
 | P11 | O site do M15 está no ar (`https://main.d32kty6qw338rq.amplifyapp.com`). A cada mudança no front: `npm run build:aws -w apps/web` e `AMPLIFY_APP_ID=d32kty6qw338rq npm run publicar-site -w infra`. Falta conferir: criar uma votação (o link vem no domínio do site), abrir em outro aparelho, votar, trocar o voto e ver a animação do `?votou=1`; se o voto ou o cookie não passarem pelo repasse, fazer o deploy sem o `apiUrl` (o link volta para o domínio da API). Conferir no Billing, depois de alguns dias, o custo do Amplify. | M15 |
 | P11 | Depois do deploy do M14: entrar no grupo `admin` (`aws cognito-idp admin-add-user-to-group --user-pool-id <UserPoolId> --username <seu e-mail> --group-name admin`), sair e entrar de novo no site (o token novo traz o grupo) e conferir que o teto muda pela tela; com uma conta convidada fora do grupo, ver a cota e o teto sem poder mudar. Conferir a cota com `TABELA_ORCAMENTO=<TabelaOrcamento> npm run cota -w services/buyer`. | M14 |
@@ -543,7 +543,7 @@ públicos do Cognito). Depois de um deploy que mude esses valores, atualizar o a
 | M13 · Página de entrada, link da votação e Meus lugares | feito, no ar (deploy de 15/12/2026) | PR #26 | — |
 | M14 · Cota por pessoa e teto do admin | feito, no ar (deploy de 15/12/2026) | PR #27 | entrar no grupo `admin` (pendências) |
 | M15 · Site no Amplify | feito, no ar (deploy de 15/12/2026) | PR #29 | o teste da votação pelo link do site (pendências) |
-| M16 · E-mails do login | feito, falta o deploy | branch `feat/m16-emails` | PR e deploy (Ana) |
+| M16 · E-mails do login | feito, no ar (deploy de 15/12/2026) | PR #31 | conferir o e-mail do código (pendências) |
 
 ### M1 · Ajustes do prompt de compras
 
