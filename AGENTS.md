@@ -540,7 +540,7 @@ públicos do Cognito). Depois de um deploy que mude esses valores, atualizar o a
 | M12 · Visual novo | feito | PR #25, no ar | — |
 | M13 · Página de entrada, link da votação e Meus lugares | feito, no ar (deploy de 15/12/2026) | PR #26 | — |
 | M14 · Cota por pessoa e teto do admin | feito, no ar (deploy de 15/12/2026) | PR #27 | entrar no grupo `admin` (pendências) |
-| M15 · Site no Amplify | feito, no ar (deploy de 15/12/2026) | branch `feat/m15-amplify` | PR e o teste da votação pelo link do site (pendências) |
+| M15 · Site no Amplify | feito, no ar (deploy de 15/12/2026) | PR #29 | o teste da votação pelo link do site (pendências) |
 
 ### M1 · Ajustes do prompt de compras
 
