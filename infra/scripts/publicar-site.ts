@@ -7,7 +7,7 @@
  *
  * O build precisa ter o config.json da AWS (`build:aws`): um build local não sobe.
  */
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { crc32, deflateRawSync } from 'node:zlib';
@@ -29,10 +29,14 @@ export interface Arquivo {
 export function lerPasta(pasta: string): Arquivo[] {
   const arquivos: Arquivo[] = [];
   const visitar = (atual: string) => {
-    for (const nome of readdirSync(atual).sort()) {
-      const caminho = join(atual, nome);
-      if (statSync(caminho).isDirectory()) visitar(caminho);
-      else {
+    // O tipo vem junto com o nome (Dirent): sem um stat antes da leitura, que poderia mudar
+    // entre as duas chamadas (CodeQL js/file-system-race).
+    const entradas = readdirSync(atual, { withFileTypes: true });
+    entradas.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+    for (const entrada of entradas) {
+      const caminho = join(atual, entrada.name);
+      if (entrada.isDirectory()) visitar(caminho);
+      else if (entrada.isFile()) {
         arquivos.push({
           nome: relative(pasta, caminho).split(sep).join('/'),
           dados: readFileSync(caminho),
