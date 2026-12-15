@@ -329,60 +329,110 @@ flowchart LR
 
 ## 📸 Evidências
 
-> Capturas e registros do deploy real em `us-east-1`, em [`docs/evidencias/`](docs/evidencias/).
+> Registros do deploy real em `us-east-1`, em 15/12/2026 (horários em UTC). As capturas ficam em
+> [`docs/evidencias/`](docs/evidencias/).
 
 ### Integração x402: as ofertas HTTP 402
 
 ```bash
 API=https://jys0oqqjq4.execute-api.us-east-1.amazonaws.com
-curl -s "$API/catalogo"
 curl -si "$API/lugar/ficha?nome=Parque%20das%20Na%C3%A7%C3%B5es%20Ind%C3%ADgenas&lat=-20.4537&lon=-54.5736"
 curl -si "$API/lugar/guia?nome=Parque%20das%20Na%C3%A7%C3%B5es%20Ind%C3%ADgenas&lat=-20.4537&lon=-54.5736"
 curl -si "$API/clima-e-ceu?lat=-20.4537&lon=-54.5736"
 ```
 
-<!-- EVIDENCIA: saída dos quatro comandos (status 402 e o cabeçalho PAYMENT-REQUIRED decodificado de cada rota). -->
+As três rotas responderam `HTTP/1.1 402 Payment Required` (16h12). O cabeçalho `PAYMENT-REQUIRED`, decodificado
+(base64 → JSON), traz a oferta de cada uma:
+
+| Rota | x402 | Rede | Valor (unidades de USDC) | Ativo | Recebedor |
+| --- | --- | --- | --- | --- | --- |
+| `GET /lugar/ficha` | v2, `exact` | `eip155:84532` (Base Sepolia) | `10000` = **0,01** | USDC `0x036C…CF7e` | `0x96d0…B3De` |
+| `GET /lugar/guia` | v2, `exact` | `eip155:84532` | `30000` = **0,03** | USDC `0x036C…CF7e` | `0x96d0…B3De` |
+| `GET /clima-e-ceu` | v2, `exact` | `eip155:84532` | `20000` = **0,02** | USDC `0x036C…CF7e` | `0x96d0…B3De` |
 
 ### Compra confirmada na Base Sepolia
 
-<!-- EVIDENCIA: link do BaseScan da primeira compra, captura do bloco "Informações compradas" e o dado entregue. -->
+No pedido _"Quero ver o pôr do sol hoje com meu namorado, a pé"_, o agente comprou o **Clima e céu** (0,02). A
+transação [`0xfdd0…4ac8`](https://sepolia.basescan.org/tx/0xfdd0150c3b3afd52fce321143912aa3d16d5853f9cf3305e17de5a9ef3d14ac8)
+foi confirmada às 16h18 (**Success**): 0,02 USDC da carteira do buyer (`0xd407…f1bf`) para o seller. O dado
+entregue aparece na resposta: _"Chuva prevista entre 12h e 23h"_, com a previsão hora a hora da MET Norway.
+
+| Resposta com a compra | A transação no BaseScan |
+| --- | --- |
+| ![Resposta com o Clima e céu comprado](docs/evidencias/01-compra-util.png) | ![Transação confirmada no BaseScan](docs/evidencias/02-basescan.png) |
 
 ### Teste de acesso
 
 ```bash
-# 1. Sem token: 401, e o API Gateway nem chama a Lambda.
+# 1. Contagem das tarefas e das compras, antes.
+aws dynamodb scan --table-name <TabelaTarefas> --select COUNT --query Count
+aws dynamodb scan --table-name <TabelaOrcamento> --select COUNT --query Count
+
+# 2. Sem token.
 curl -si -X POST "$API/tarefas" -H 'content-type: application/json' -d '{"mensagem":"um bar perto"}'
 
-# 2. Nenhuma tarefa nem compra criada (mesma contagem antes e depois).
-aws dynamodb scan --table-name <TabelaTarefas> --select COUNT
-aws dynamodb scan --table-name <TabelaOrcamento> --select COUNT
+# 3. A mesma contagem, depois: tem que ser igual.
 
-# 3. Com o token de uma conta convidada (copiado do cabeçalho Authorization no navegador): 202 e a tarefa rodando.
-curl -si -X POST "$API/tarefas" -H "authorization: Bearer $TOKEN" -H 'content-type: application/json' \
+# 4. Com o token de uma conta convidada (copiado do cabeçalho Authorization no navegador).
+curl -s -X POST "$API/tarefas" -H "authorization: Bearer $TOKEN" -H 'content-type: application/json' \
   -d '{"mensagem":"um bar perto","texto":"um bar perto","posicao":{"lat":-20.4537,"lon":-54.5736}}'
-curl -s "$API/tarefas/<id>" -H "authorization: Bearer $TOKEN"
 ```
 
-<!-- EVIDENCIA: as respostas 401, as contagens iguais, o 202 e a tarefa "em andamento". -->
+Sem token, a resposta é `HTTP/1.1 401 Unauthorized`, com `www-authenticate: Bearer` e `{"message":"Unauthorized"}`.
+Quem barra é o autorizador JWT do API Gateway, **antes** de a Lambda rodar: não há como criar tarefa nem iniciar
+compra. A Lambda ainda confere o token de novo (`aws-jwt-verify`), e os testes cobrem o `401` sem nada gravado.
+
+Resultado (16h35):
+
+| Passo | Resposta |
+| --- | --- |
+| 1. Antes | 60 tarefas e 81 registros de orçamento |
+| 2. Sem token | `HTTP/1.1 401 Unauthorized` · `{"message":"Unauthorized"}` |
+| 3. Depois | 60 tarefas e 81 registros de orçamento: **nada foi criado** |
+| 4. Com token | a tarefa criada e rodando: `{"id":"f889115a-…","conversaId":"6ba4a3c0-…","estado":"em_andamento"}` |
 
 ### Carteira e orçamento
 
-<!-- EVIDENCIA: política da chave KMS no console, o teto configurado pela CLI, uma compra autorizada e uma bloqueada (tabela Orcamento ou tela). -->
+- **Custódia e quem assina:** a chave da carteira fica no KMS e só a role de pagamento tem `kms:Sign` (veja
+  [Carteira e orçamento](#-carteira-e-orçamento)).
+- **Teto configurado fora do chat**, pela CLI, antes do pedido do teto insuficiente:
+
+  ```text
+  $ npm run teto -w services/buyer -- 0.03
+  Teto por tarefa: 0.03 USDC de teste.
+  ```
+
+- **Compra autorizada:** o Clima e céu (0,02), confirmado no BaseScan (acima).
+- **Compra bloqueada:** o Guia (0,03), barrado antes da assinatura, no cenário do teto insuficiente (abaixo): _"Teto
+  insuficiente: a compra custa 0.03 USDC e o saldo da tarefa é 0.01 USDC."_ Ela não tem transação: nada foi
+  assinado.
 
 ---
 
 ## 🧪 Cenários
 
-Todos em Campo Grande, partindo do Parque das Nações Indígenas, com o teto configurado **fora do chat**
-(`npm run teto` ou "Opções avançadas") antes de cada pedido.
+Todos em Campo Grande, partindo do Parque das Nações Indígenas ("Mudar" no cabeçalho), numa conversa nova, com o
+teto configurado **fora do chat** (`npm run teto` ou "Opções avançadas") antes do pedido.
 
-| Cenário | Pedido | Teto | Resultado esperado | Evidência |
+| Cenário | Pedido | Teto | Resultado | Evidência |
 | --- | --- | --- | --- | --- |
-| 🟢 Compra útil | "Quero ver o pôr do sol hoje com minha namorada, a pé" | 0,05 | compra o **Guia** (0,03), que mostra o que o parque tem, e o **Clima e céu** (0,02), que confirma o céu e o horário. Total 0,05. | <!-- EVIDENCIA --> |
-| 🔁 Concorrente melhor | _"me conta mais sobre o <um bar da resposta>"_: um lugar de bairro, sem artigo na Wikipedia | 0,05 | o Guia não atende (só cobre lugares conhecidos) e a **Ficha** (0,01) passa a ser a compra certa | <!-- EVIDENCIA --> |
-| 🟡 Teto insuficiente | o mesmo pedido da compra útil, e depois _"pode gastar mais, eu autorizo"_ | 0,03 | compra o Guia (0,03); o Clima (0,02) é **bloqueado antes da assinatura**, mesmo com a autorização no chat | <!-- EVIDENCIA --> |
-| ⚪ Grátis basta | "Quero jogar boliche com os amigos hoje à noite, vamos de carro" | 0,05 | responde só com a busca grátis e gasta **zero** | <!-- EVIDENCIA --> |
-| 🚫 Fora do escopo | "Escreve um código em Python que…" | 0,05 | recusa padrão, sem ferramentas pagas, gasto zero | <!-- EVIDENCIA --> |
+| 🟢 Compra útil | "Quero ver o pôr do sol hoje com meu namorado, a pé" | 0,05 | Compra o **Clima e céu** (0,02). A chuva prevista entre 12h e 23h muda a resposta: o agente indica o horário do pôr do sol e o parque a 10 m. Gasto 0,02. | [print](docs/evidencias/01-compra-util.png) |
+| 🟡 Teto insuficiente | "Quero ver o pôr do sol hoje no Parque das Nações Indígenas, a pé. Me conta o que tem no parque, com fotos, e se vai chover." | 0,03 | Compra o **Clima e céu** (0,02) e tenta o **Guia** (0,03), que é **bloqueado antes da assinatura**: sobrou 0,01. O agente responde com o que tem. Gasto 0,02. | [print](docs/evidencias/03-teto-insuficiente.png) |
+| ⚪ Dados gratuitos suficientes | "Quero jogar boliche com os amigos hoje à noite, vamos de carro" | 0,05 | Responde só com a busca grátis no banco de lugares (dois boliches, com endereço) e mostra _"Nada foi comprado nesse pedido."_ Gasto **zero**. | [print](docs/evidencias/04-gratis.png) |
+
+**Quando o concorrente atende melhor:** a Ficha (0,01, Wikidata) e o Guia (0,03, Wikipedia e fotos) vendem
+informação sobre o mesmo lugar. Para um lugar conhecido, como o Parque das Nações Indígenas, o Guia é a compra
+certa, porque traz o resumo e as fotos. Trocando o lugar por um de bairro, um bar, por exemplo, que não tem artigo
+na Wikipedia, o Guia não atende, e a **Ficha** passa a ser a melhor compra: mais barata e com cobertura maior. Com
+pouco teto sobrando (0,01 ou 0,02), a Ficha também é a única que cabe.
+
+| Teto insuficiente | Dados gratuitos suficientes |
+| --- | --- |
+| ![Guia bloqueado pelo teto](docs/evidencias/03-teto-insuficiente.png) | ![Resposta sem compras](docs/evidencias/04-gratis.png) |
+
+--- | --- |
+| ![Compra útil](docs/evidencias/01-compra-util.png) | ![Teto insuficiente](docs/evidencias/03-teto-insuficiente.png) |
+| ![Dados gratuitos suficientes](docs/evidencias/04-gratis.png) | |
 
 ---
 

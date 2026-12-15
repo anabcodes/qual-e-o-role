@@ -290,7 +290,7 @@ Atualize este quadro a cada passo concluído ou mudança de estado, na mesma bra
 | P9 · API e login | feito | PR #12 | — |
 | P10 · Frontend | feito | PR #13 | — |
 | P11 · Deploy | feito | primeiro deploy em 14/12/2026, com a correção do PR #14 | as conferências depois de cada deploy, nas pendências |
-| P12 · Evidências | em andamento | README no PR #28 | evidências da AWS (Ana) |
+| P12 · Evidências | feito | README no PR #28; evidências na branch `docs/p12-evidencias` | revisão do README (Ana) |
 
 ### Pendências registradas
 
@@ -329,16 +329,13 @@ O que foi descoberto num passo e precisa ser feito em outro. Ao concluir um item
 | Ana, GitHub | Pôr o check `infra` como obrigatório no ruleset depois de ele rodar num PR. | P4 |
 | Repositório | O `.github/rulesets/main.json` não lista `quality` nem `infra`, que já são (ou serão) obrigatórios no GitHub: atualizar o arquivo para bater com o ruleset. | P4 |
 | Dependências | Subir o `aws-cdk-lib` para 2.279.0 ou mais nova quando passar do `min-release-age` (a partir de 18/12/2026). Corrige 2 alertas baixos do `minimatch`, que só roda no synth. | P4 |
-| P12 | Evidência do teste de acesso: `curl` no `POST /tarefas` sem token (`401`) e conferir no DynamoDB que nenhuma tarefa nem compra foi criada; depois o mesmo pedido com o token de uma conta convidada. | P9 |
 | P11 | O agente só rodou com um modelo roteirizado. Depois do deploy, repetir os cenários do desafio com o Haiku de verdade e ajustar o prompt (`services/buyer/src/agente/prompt.ts`) se ele comprar demais, de menos ou escolher mal entre a Ficha e o Guia. | P8 |
 | Infra | As três Lambdas do buyer usam o mesmo pacote (1,6 MB), então a de pagamento também carrega o código do agente. Separar os pontos de entrada deixa a de pagamento menor e com menos código. | P8 |
 | P11 | Depois do deploy: `CHAVE_CARTEIRA_ID=<saída ChaveCarteiraId> npm run endereco -w services/buyer` mostra o endereço da carteira, que recebe o USDC de teste do faucet da Circle. O teto padrão (0,05) muda com `TABELA_ORCAMENTO=<saída TabelaOrcamento> npm run teto -w services/buyer -- 0.10`. | P7 |
-| P12 | Se o seller não responder depois do pagamento, a reserva fica pendente e continua contando no saldo. Conferir no BaseScan e, se a transação não existir, liberar à mão; documentar isso no README. | P7 |
 | P5 | O arquivo da cidade tem o mesmo lugar grande repetido com posições diferentes (por exemplo, 5 vezes o Parque das Nações Indígenas, até 6 km entre elas). Juntar as repetições no `gerar-cidade` ou na busca, para a lista não mostrar o mesmo parque várias vezes. | P6 |
 | P11 | O seller na AWS precisa de `-c contatoUserAgent=...` com um contato real: ele recusa subir com o placeholder do synth, e também com o endereço zero em `sellerPayTo`. | P6 |
 | P11 | A Ana precisa de um endereço de carteira para receber os pagamentos do seller (`-c sellerPayTo=0x...`) e passa o contato no deploy (`-c contatoUserAgent=...`). Sem CloudFront, copiar a saída `ConfigLocal` para o `config.json` do site local. | P4 |
 | P11 | Depois do deploy, conferir o Guardrail com frases reais em português: pedidos fora do escopo barrados e rolês normais (comida, bar, balada, esporte) liberados. Se barrar demais, ajustar os filtros e publicar outra versão. | P4 |
-| P12 | Incluir na viabilidade econômica o custo do Guardrail no nível Standard (cobrado por texto avaliado) e do perfil entre regiões. | P4 |
 
 ### P1 · Fundação TypeScript
 
