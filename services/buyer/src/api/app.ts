@@ -571,7 +571,18 @@ export function criarApiDoBuyer(dependencias: DependenciasDaApi) {
         if (lugares.length < 2) {
           return erro(400, 'Esta resposta não tem opções suficientes para uma votação.');
         }
+        const dominio = dominioDe(evento);
+        const linkDa = (id: string) => `${local(dominio) ? 'http' : 'https'}://${dominio}/v/${id}`;
         const criadaEm = agora();
+        // A mesma resposta tem uma votação só enquanto ela vale: pedir de novo (outro aparelho,
+        // página recarregada) devolve o mesmo link, sem criar outra nem contar no limite (M13).
+        if (tarefa.votacao !== undefined && new Date(tarefa.votacao.terminaEm) > criadaEm) {
+          return json(200, {
+            id: tarefa.votacao.id,
+            url: linkDa(tarefa.votacao.id),
+            expiraEm: tarefa.votacao.terminaEm,
+          });
+        }
         const votacao: Votacao = {
           id: novoId(),
           dono: pessoa.id,
@@ -591,9 +602,16 @@ export function criarApiDoBuyer(dependencias: DependenciasDaApi) {
             `Você já criou ${String(VOTACOES_POR_DIA)} votações hoje. Tente de novo amanhã.`,
           );
         }
-        const dominio = dominioDe(evento);
-        const url = `${local(dominio) ? 'http' : 'https'}://${dominio}/v/${votacao.id}`;
-        return json(201, { id: votacao.id, url, expiraEm: votacao.terminaEm });
+        try {
+          await dependencias.tarefas.marcarVotacao(tarefa.id, {
+            id: votacao.id,
+            terminaEm: votacao.terminaEm,
+          });
+        } catch (falha) {
+          // A votação já existe: sem a marca, só se perde a volta do mesmo link num novo pedido.
+          console.error(JSON.stringify({ evento: 'votacao_sem_marca', erro: String(falha) }));
+        }
+        return json(201, { id: votacao.id, url: linkDa(votacao.id), expiraEm: votacao.terminaEm });
       }
 
       default:

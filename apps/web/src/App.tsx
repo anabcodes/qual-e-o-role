@@ -1,14 +1,18 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { criarApi } from './api.js';
 import type { Autenticacao } from './autenticacao.js';
+import { Apresentacao } from './componentes/Apresentacao.js';
 import { Degrades } from './componentes/Icones.js';
 import { Login } from './componentes/Login.js';
 import { Principal } from './componentes/Principal.js';
 import type { ConfigDoSite } from './config.js';
 
-type Sessao = 'verificando' | 'fora' | 'dentro';
+type Sessao = 'verificando' | 'apresentacao' | 'fora' | 'dentro';
 
-/** O site: login primeiro; depois, o chat. Só pessoas convidadas chegam ao agente (RF-35). */
+/**
+ * O site: sem sessão, a página de entrada (M13) e o login; depois, o chat. Só pessoas convidadas
+ * chegam ao agente (RF-35).
+ */
 export function App({
   config,
   autenticacao,
@@ -29,7 +33,7 @@ export function App({
   useEffect(() => {
     let ativo = true;
     void autenticacao.sessaoAtiva().then((ativa) => {
-      if (ativo) setSessao(ativa ? 'dentro' : 'fora');
+      if (ativo) setSessao(ativa ? 'dentro' : 'apresentacao');
     });
     return () => {
       ativo = false;
@@ -38,7 +42,7 @@ export function App({
 
   const sair = useCallback(() => {
     void autenticacao.sair().finally(() => {
-      setSessao('fora');
+      setSessao('apresentacao');
     });
   }, [autenticacao]);
 
@@ -47,11 +51,20 @@ export function App({
       <p className="carregando" role="status">
         Carregando…
       </p>
+    ) : sessao === 'apresentacao' ? (
+      <Apresentacao
+        aoEntrar={() => {
+          setSessao('fora');
+        }}
+      />
     ) : sessao === 'fora' ? (
       <Login
         autenticacao={autenticacao}
         aoEntrar={() => {
           setSessao('dentro');
+        }}
+        aoVoltar={() => {
+          setSessao('apresentacao');
         }}
       />
     ) : (

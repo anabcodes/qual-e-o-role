@@ -9,6 +9,7 @@ import { primeiraFrase } from '../src/componentes/CartaoDeLugar.js';
 import { resumoDaChuva, tempoDaHora } from '../src/componentes/Clima.js';
 import { linkSeguro } from '../src/componentes/Creditos.js';
 import { EXEMPLOS, Inicio, periodoDe } from '../src/componentes/Inicio.js';
+import { ateQuando, PorEmVotacao } from '../src/componentes/PorEmVotacao.js';
 import { Principal } from '../src/componentes/Principal.js';
 import type { Geocodificar } from '../src/geocodificacao.js';
 import { CHAVE_DO_LOCAL } from '../src/localizacao.js';
@@ -36,6 +37,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
   // A conversa aberta fica no endereço (M8): cada teste começa sem ela.
   window.history.replaceState(null, '', '/');
+  // A votação criada fica lembrada no aparelho (M13): cada teste começa sem ela.
+  localStorage.clear();
 });
 
 function telaLarga(larga: boolean) {
@@ -90,6 +93,30 @@ function abrir(
 }
 
 describe('login', () => {
+  it('mostra e esconde a senha, e a vitrine troca de rolê sozinha (M13)', () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    try {
+      render(<Login autenticacao={autenticacaoFalsa()} aoEntrar={vi.fn()} />);
+      const senha = screen.getByLabelText('Senha');
+      expect(senha.getAttribute('type')).toBe('password');
+      fireEvent.click(screen.getByRole('button', { name: 'Mostrar senha' }));
+      expect(senha.getAttribute('type')).toBe('text');
+      fireEvent.click(screen.getByRole('button', { name: 'Esconder senha' }));
+      expect(senha.getAttribute('type')).toBe('password');
+
+      screen.getByText('bar');
+      act(() => {
+        vi.advanceTimersByTime(2200);
+      });
+      screen.getByText('parque');
+      // Leitores de tela ouvem só uma frase fixa.
+      screen.getByText('Seu próximo rolê começa aqui.');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('entra, mostra o erro e explica o convite', async () => {
     const entrar = vi
       .fn()
@@ -176,6 +203,16 @@ describe('login', () => {
       />,
     );
     screen.getByText('Carregando…');
+    // Sem sessão, a página de entrada (M13): o valor numa frase e o convite para entrar.
+    await screen.findByRole('heading', { level: 1, name: /rolê decidido/ });
+    screen.getByText('Acesso só por convite.');
+    fireEvent.click(screen.getByRole('button', { name: 'Entrar e achar meu rolê' }));
+    // Do login, dá para voltar à página de entrada.
+    fireEvent.click(await screen.findByRole('button', { name: 'Conhecer o Qual é o rolê?' }));
+    // O rodapé tem os créditos das fontes e também leva ao login.
+    const rodape = await screen.findByRole('contentinfo');
+    within(rodape).getByText('Clima: MET Norway');
+    fireEvent.click(within(rodape).getByRole('button', { name: 'Entrar' }));
     fireEvent.change(await screen.findByLabelText('E-mail'), { target: { value: 'a@b.c' } });
     fireEvent.change(screen.getByLabelText('Senha'), { target: { value: 'x' } });
     fireEvent.click(screen.getByRole('button', { name: 'Entrar' }));
@@ -586,7 +623,7 @@ describe('Meus lugares (M6)', () => {
     const tela = screen.getByRole('dialog', { name: 'Meus lugares' });
     const lista = within(tela).getByRole('list', { name: 'Quero ir' });
     within(lista).getByText('Morada dos Baís');
-    within(lista).getByText('Av. Noroeste, 5140');
+    within(lista).getByText(/· Av\. Noroeste, 5140$/);
     expect(
       within(lista)
         .getByRole('link', { name: 'Ver Morada dos Baís no Google Maps' })
@@ -739,18 +776,31 @@ describe('Votação do rolê (M9)', () => {
       within(cedula).getByText('O grupo vota pelo link, sem conta. Vale 24 horas.');
       fireEvent.click(screen.getByRole('button', { name: 'Pôr em votação' }));
 
-      const status = await screen.findByText(/Link copiado/);
+      const status = await within(cedula).findByRole('status');
+      await within(status).findByText(/Link copiado/);
       expect(api.criarVotacao).toHaveBeenCalledWith('tarefa-1');
+      // O link fica na cédula, com o prazo e o botão de copiar (M13).
+      within(cedula).getByText('Votação aberta!');
+      within(cedula).getByText(/^Mande o link para o grupo\. Vale até (hoje|amanhã), /);
       expect(writeText).toHaveBeenCalledWith(
         'Bora decidir o rolê? Vota aqui: https://api.exemplo/v/votacao-tarefa-1',
       );
       expect(within(status).getByRole('link').getAttribute('href')).toBe(
         'https://api.exemplo/v/votacao-tarefa-1',
       );
-      // Tocar de novo compartilha o mesmo link, sem criar outra votação.
-      fireEvent.click(screen.getByRole('button', { name: 'Compartilhar de novo' }));
+      // Aberta, a cédula tem só o botão de copiar: nada de criar outra votação.
+      expect(within(cedula).queryByRole('button', { name: 'Pôr em votação' })).toBeNull();
+      // Já copiado, o botão diz isso; tocar copia de novo.
+      fireEvent.click(within(status).getByRole('button', { name: 'Copiado' }));
       await waitFor(() => {
         expect(writeText).toHaveBeenCalledTimes(2);
+      });
+      expect(api.criarVotacao).toHaveBeenCalledTimes(1);
+      // Reabrir a conversa neste aparelho mostra o mesmo link, sem criar outra votação.
+      cleanup();
+      await pedirLugares(api);
+      within(screen.getByRole('region', { name: 'Votação do rolê' })).getByRole('link', {
+        name: 'api.exemplo/v/votacao-tarefa-1',
       });
       expect(api.criarVotacao).toHaveBeenCalledTimes(1);
     } finally {
@@ -799,6 +849,33 @@ describe('Votação do rolê (M9)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Pôr em votação' }));
     expect((await screen.findByRole('alert')).textContent).toMatch(/20 votações hoje/);
     screen.getByRole('button', { name: 'Pôr em votação' });
+  });
+
+  it('o link lembrado no aparelho só vale enquanto a votação vale (M13)', () => {
+    const agora = () => new Date('2026-12-14T23:00:00Z'); // 19h em Campo Grande
+    const criar = vi.fn();
+    const guardar = (valor: string) => {
+      localStorage.setItem('qual-e-o-role:votacao:t1', valor);
+    };
+    const mostra = () => {
+      render(<PorEmVotacao criar={criar} chave="t1" agora={agora} />);
+      const tem = screen.queryByText('Votação aberta!') !== null;
+      cleanup();
+      return tem;
+    };
+    guardar(JSON.stringify({ url: 'https://x/v/1', expiraEm: '2026-12-15T22:00:00Z' }));
+    expect(mostra()).toBe(true);
+    guardar(JSON.stringify({ url: 'https://x/v/1', expiraEm: '2026-12-14T22:00:00Z' }));
+    expect(mostra()).toBe(false);
+    guardar(JSON.stringify({ url: 'javascript:alert(1)', expiraEm: '2026-12-15T22:00:00Z' }));
+    expect(mostra()).toBe(false);
+    guardar('{quebrado');
+    expect(mostra()).toBe(false);
+    guardar(JSON.stringify({ url: 1 }));
+    expect(mostra()).toBe(false);
+    expect(criar).not.toHaveBeenCalled();
+    expect(ateQuando('2026-12-15T22:00:00Z', agora())).toBe('amanhã, 18h');
+    expect(ateQuando('2026-12-15T01:30:00Z', agora())).toBe('hoje, 21h30');
   });
 
   it('uma resposta sem lugares não tem o botão', async () => {

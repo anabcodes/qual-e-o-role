@@ -188,13 +188,51 @@ describe('criar a votação (M9)', () => {
   });
 
   it('o limite do dia: passou dele, 429', async () => {
-    const { criar, cognito } = await montar({ limites: { porDia: 2, votantes: 50 } });
+    const { criar, cognito, tarefas } = await montar({ limites: { porDia: 2, votantes: 50 } });
     const token = cognito.token(ANA);
+    for (const id of ['tarefa-ana-2', 'tarefa-ana-3']) {
+      await tarefas.criar({ id, dono: ANA, criadaEm: INICIO.toISOString() });
+      await tarefas.concluir(id, respostaCom(['A', 'B']), INICIO);
+    }
     expect((await criar(token, 'tarefa-ana-1')).statusCode).toBe(201);
-    expect((await criar(token, 'tarefa-ana-1')).statusCode).toBe(201);
-    const terceira = await criar(token, 'tarefa-ana-1');
+    expect((await criar(token, 'tarefa-ana-2')).statusCode).toBe(201);
+    const terceira = await criar(token, 'tarefa-ana-3');
     expect(terceira.statusCode).toBe(429);
     expect(terceira.json.erro).toMatch(/votações hoje/);
+  });
+
+  it('pedir de novo para a mesma resposta devolve o mesmo link, sem criar outra (M13)', async () => {
+    const { criar, cognito, votacoes, avancar } = await montar({
+      limites: { porDia: 1, votantes: 50 },
+    });
+    const token = cognito.token(ANA);
+    const primeira = await criar(token, 'tarefa-ana-1');
+    avancar(60 * 60_000);
+    const denovo = await criar(token, 'tarefa-ana-1');
+    expect(denovo.statusCode).toBe(200);
+    expect(denovo.json).toEqual(primeira.json);
+    expect(votacoes.votacoes.size).toBe(1);
+    // Depois das 24 horas, a mesma resposta pode virar uma votação nova.
+    avancar(DIA);
+    const nova = await criar(token, 'tarefa-ana-1');
+    expect(nova.statusCode).toBe(201);
+    expect(nova.json.id).toBe('votacao-0002');
+  });
+
+  it('se a marca na tarefa falhar, a votação criada vale do mesmo jeito', async () => {
+    const { criar, cognito, tarefas, votacoes } = await montar();
+    tarefas.marcarVotacao = () => Promise.reject(new Error('DynamoDB fora'));
+    const erros: unknown[] = [];
+    const original = console.error;
+    console.error = (...args: unknown[]) => erros.push(args);
+    try {
+      const resposta = await criar(cognito.token(ANA), 'tarefa-ana-1');
+      expect(resposta.statusCode).toBe(201);
+      expect(votacoes.votacoes.size).toBe(1);
+      expect(JSON.stringify(erros)).toContain('votacao_sem_marca');
+    } finally {
+      console.error = original;
+    }
   });
 
   it('no servidor local, o link é http', async () => {

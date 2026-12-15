@@ -66,6 +66,7 @@ export function Conversa({
                   ? () => aoPorEmVotacao(fala.tarefaId ?? '')
                   : undefined
               }
+              chaveDaVotacao={fala.tarefaId}
             />
           );
         }

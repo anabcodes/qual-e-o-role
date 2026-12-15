@@ -29,6 +29,8 @@ interface PropsDaResposta {
   mapa?: ReactNode;
   /** "Pôr em votação" (M9): só nas respostas com duas opções ou mais. */
   criarVotacao?: CriarVotacao | undefined;
+  /** O id da resposta: a votação criada fica lembrada neste aparelho (M13). */
+  chaveDaVotacao?: string | undefined;
 }
 
 /** "meta (1, 2), OpenStreetMap (3)": de que base do Overture veio cada lugar (RF-37). */
@@ -107,6 +109,7 @@ export function RespostaDoAgente({
   aoSelecionar,
   mapa,
   criarVotacao,
+  chaveDaVotacao,
 }: PropsDaResposta) {
   const chuva = vaiChover(resposta);
   const pago = (oferta: string, lugar?: string) => {
@@ -222,7 +225,7 @@ export function RespostaDoAgente({
       {depoisDosLugares && blocoDaPergunta}
       {(votacao !== undefined || mostrarCompras) && (
         <div className="acoes-da-resposta">
-          {votacao !== undefined && <PorEmVotacao criar={votacao} />}
+          {votacao !== undefined && <PorEmVotacao criar={votacao} chave={chaveDaVotacao} />}
           {mostrarCompras && <Compras resposta={resposta} aoAjustarTeto={aoAjustarTeto} />}
         </div>
       )}
