@@ -4,14 +4,19 @@ import { CognitoJwtVerifier } from 'aws-jwt-verify';
 export interface Pessoa {
   /** O `sub` do Cognito: o id estável da pessoa. */
   id: string;
+  /** Está no grupo `admin` do Cognito: pode mudar o teto pela tela (RF-41). */
+  admin: boolean;
 }
+
+/** O grupo do Cognito de quem administra o app (a Ana). */
+export const GRUPO_ADMIN = 'admin';
 
 /** Confere o cabeçalho `authorization`; sem token válido, devolve nada (e a api responde 401). */
 export type Autenticar = (authorization: string | undefined) => Promise<Pessoa | undefined>;
 
 /** O que a api usa de um verificador de JWT: só conferir o token e devolver as claims. */
 export interface Verificador {
-  verify(token: string): Promise<{ sub: string }>;
+  verify(token: string): Promise<{ sub: string; 'cognito:groups'?: unknown }>;
 }
 
 const BEARER = /^Bearer ([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/;
@@ -31,8 +36,12 @@ export function autenticacao(verificador: Verificador): Autenticar {
     const token = BEARER.exec(authorization?.trim() ?? '')?.[1];
     if (!token) return undefined;
     try {
-      const { sub } = await verificador.verify(token);
-      return { id: sub };
+      const claims = await verificador.verify(token);
+      const grupos = claims['cognito:groups'];
+      return {
+        id: claims.sub,
+        admin: Array.isArray(grupos) && grupos.includes(GRUPO_ADMIN),
+      };
     } catch {
       return undefined;
     }

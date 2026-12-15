@@ -7,6 +7,7 @@
     "gerar-cidade": "tsx scripts/gerar-cidade.ts",
     "local": "tsx scripts/local.ts",
     "teto": "tsx scripts/teto.ts",
+    "cota": "tsx scripts/cota.ts",
     "endereco": "tsx scripts/endereco.ts"
   },
   "dependencies": {

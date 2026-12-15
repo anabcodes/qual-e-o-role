@@ -12,6 +12,7 @@ describe('login local', () => {
     expect(login.entrar(' Ana@B.c ', 'senha-local-1')).toBe('token-de-teste-123456');
     await expect(login.autenticar('Bearer token-de-teste-123456')).resolves.toEqual({
       id: 'local:ana@b.c',
+      admin: true,
     });
     await expect(login.autenticar('Bearer outro-token-qualquer-1')).resolves.toBeUndefined();
     await expect(login.autenticar(undefined)).resolves.toBeUndefined();

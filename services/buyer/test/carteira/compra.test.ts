@@ -27,11 +27,18 @@ const GUIA_SEM_ARTIGO = `${SELLER}/lugar/guia?${new URLSearchParams({
 }).toString()}`;
 
 async function montar(
-  opcoes: { teto?: number; liquida?: boolean; fontes?: typeof fetch; buscar?: typeof fetch } = {},
+  opcoes: {
+    teto?: number;
+    cota?: number;
+    liquida?: boolean;
+    fontes?: typeof fetch;
+    buscar?: typeof fetch;
+  } = {},
 ) {
-  const orcamento = new OrcamentoEmMemoria();
+  const orcamento = new OrcamentoEmMemoria(() => GRAVADO_EM);
   if (opcoes.teto !== undefined) await orcamento.definirTeto(opcoes.teto);
-  await orcamento.abrir(TAREFA);
+  if (opcoes.cota !== undefined) await orcamento.definirCota(opcoes.cota);
+  await orcamento.abrir(TAREFA, GRAVADO_EM, opcoes.cota === undefined ? undefined : 'ana');
   const falso = kmsFalso();
   const { facilitador, liquidadas } = facilitadorQueConfere(
     opcoes.liquida === undefined ? {} : { liquida: opcoes.liquida },
@@ -93,6 +100,24 @@ describe('compra autorizada (P7)', () => {
       estado: 'falhou',
       saldo: { gasto: 0, reservado: 0, disponivel: 50_000 },
     });
+  });
+});
+
+describe('compra bloqueada pela cota do dia (RF-41)', () => {
+  it('com teto livre e a cota no fim, bloqueia antes de assinar e diz quanto resta', async () => {
+    const { dependencias, falso } = await montar({ cota: 40_000 });
+
+    const guia = await comprar({ tarefaId: TAREFA, url: GUIA }, dependencias);
+    expect(guia).toMatchObject({ estado: 'comprado', valor: '0.03' });
+
+    const clima = await comprar({ tarefaId: TAREFA, url: CLIMA }, dependencias);
+    expect(clima).toMatchObject({
+      estado: 'bloqueado',
+      motivo:
+        'Cota de hoje insuficiente: a compra custa 0.02 USDC e restam 0.01 USDC da cota ' +
+        'diária de 0.04 USDC.',
+    });
+    expect(falso.assinaturas()).toBe(1);
   });
 });
 

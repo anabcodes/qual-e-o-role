@@ -110,7 +110,8 @@ export async function comprar(
   if (!escolha.ok) return bloquear(escolha.motivo);
   const valor = Number(escolha.valor.amount);
 
-  // 3. Reserva no saldo: o gasto mais as reservas nunca passam do teto.
+  // 3. Reserva no saldo e na cota do dia da pessoa: o gasto mais as reservas nunca passam do
+  //    teto da tarefa nem da cota diária (RF-41).
   const compraId = (dependencias.novoId ?? randomUUID)();
   const reserva = await orcamento.reservar(pedido.tarefaId, {
     id: compraId,
@@ -118,6 +119,15 @@ export async function comprar(
     valor,
     criadaEm: agora().toISOString(),
   });
+  if (!reserva.ok && reserva.motivo === 'cota') {
+    const resta = Math.max(0, reserva.cota.cota - reserva.cota.usado);
+    return bloquear(
+      `Cota de hoje insuficiente: a compra custa ${unidadesParaUsdc(BigInt(valor))} USDC e ` +
+        `restam ${unidadesParaUsdc(BigInt(resta))} USDC da cota diária de ` +
+        `${unidadesParaUsdc(BigInt(reserva.cota.cota))} USDC.`,
+      valor,
+    );
+  }
   if (!reserva.ok) {
     return bloquear(
       `Teto insuficiente: a compra custa ${unidadesParaUsdc(BigInt(valor))} USDC e o saldo da ` +

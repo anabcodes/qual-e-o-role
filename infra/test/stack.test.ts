@@ -42,6 +42,11 @@ describe('stack Qual é o rolê?', () => {
     });
   });
 
+  it('tem o grupo admin, o único que muda o teto pela tela (RF-41)', () => {
+    template().resourceCountIs('AWS::Cognito::UserPoolGroup', 1);
+    template().hasResourceProperties('AWS::Cognito::UserPoolGroup', { GroupName: 'admin' });
+  });
+
   it('carteira no KMS secp256k1, e só a role de pagamento pode assinar (RNF-01)', () => {
     const t = template();
     t.hasResourceProperties('AWS::KMS::Key', {

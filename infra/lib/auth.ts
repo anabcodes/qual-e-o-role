@@ -45,6 +45,14 @@ export class Auth extends Construct {
       refreshTokenValidity: Duration.days(7),
     });
 
+    // Quem administra o app (RF-41): só esse grupo muda o teto pela tela. A carteira é uma só,
+    // e as pessoas convidadas ficam com a cota diária. A Ana entra no grupo pela CLI, uma vez.
+    new cognito.CfnUserPoolGroup(this, 'GrupoAdmin', {
+      userPoolId: this.userPool.userPoolId,
+      groupName: 'admin',
+      description: 'Administra o app: muda o teto por pedido nas Opções avançadas.',
+    });
+
     Validations.of(this.userPool).acknowledge(
       {
         id: 'AwsSolutions-COG2',
