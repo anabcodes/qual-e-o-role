@@ -6,7 +6,7 @@ import { Clima } from './Clima.js';
 import { Compras } from './Compras.js';
 import { type CriarVotacao, PorEmVotacao } from './PorEmVotacao.js';
 import { TextoDoAgente } from './TextoDoAgente.js';
-import { IconeAlerta, IconeNuvem } from './Icones.js';
+import { IconeAlerta, IconeConversas, IconeNuvem } from './Icones.js';
 
 /** Atalhos depois de uma recusa: convidam a voltar ao rolê (design, "Pedido fora do escopo"). */
 export const ATALHOS_DA_RECUSA = [
@@ -29,6 +29,19 @@ interface PropsDaResposta {
   mapa?: ReactNode;
   /** "Pôr em votação" (M9): só nas respostas com duas opções ou mais. */
   criarVotacao?: CriarVotacao | undefined;
+}
+
+/** "meta (1, 2), OpenStreetMap (3)": de que base do Overture veio cada lugar (RF-37). */
+export function fontesDosLugares(resposta: Resposta): string {
+  const porFonte = new Map<string, number[]>();
+  resposta.lugares.forEach((lugar, indice) => {
+    for (const { dataset } of lugar.fontes) {
+      const numeros = porFonte.get(dataset) ?? [];
+      if (!numeros.includes(indice + 1)) numeros.push(indice + 1);
+      porFonte.set(dataset, numeros);
+    }
+  });
+  return [...porFonte].map(([fonte, numeros]) => `${fonte} (${numeros.join(', ')})`).join(', ');
 }
 
 function vaiChover(resposta: Resposta): boolean {
@@ -66,11 +79,11 @@ function Opcoes({
 }) {
   return (
     <div className="opcoes">
-      {opcoes.map((opcao, indice) => (
+      {opcoes.map((opcao) => (
         <button
           key={opcao}
           type="button"
-          className={indice === 0 ? 'pilula pilula-destaque' : 'pilula'}
+          className="pilula resposta-rapida"
           aria-pressed={escolhida === opcao}
           disabled={!ativa}
           onClick={() => {
@@ -134,12 +147,10 @@ export function RespostaDoAgente({
   const depoisDosLugares = resposta.lugares.length > 0;
   const blocoDaPergunta = pergunta && (
     <div className={deChuva ? 'pergunta pergunta-chuva' : 'pergunta'}>
-      {deChuva && (
-        <span className="pergunta-rotulo">
-          <IconeNuvem tamanho={18} />
-        </span>
-      )}
       <p className="pergunta-texto">
+        <span className="pergunta-icone" aria-hidden="true">
+          {deChuva ? <IconeNuvem tamanho={18} /> : <IconeConversas tamanho={18} />}
+        </span>
         <TextoDoAgente texto={pergunta.texto} />
       </p>
       <Opcoes
@@ -148,10 +159,11 @@ export function RespostaDoAgente({
         ativa={ativa}
         aoResponder={aoResponder}
       />
-      {ativa && <p className="suave pequeno">Ou escreva do seu jeito aí embaixo.</p>}
     </div>
   );
   const houveCompra = resposta.compras.length > 0 || resposta.bloqueios.length > 0;
+  const mostrarCompras = houveCompra || resposta.lugares.length > 0;
+  const votacao = resposta.lugares.length >= 2 ? criarVotacao : undefined;
   return (
     <div className="resposta">
       {textoSolto && (
@@ -207,16 +219,23 @@ export function RespostaDoAgente({
           })}
         </div>
       )}
-      {criarVotacao && resposta.lugares.length >= 2 && <PorEmVotacao criar={criarVotacao} />}
       {depoisDosLugares && blocoDaPergunta}
-      {(houveCompra || resposta.lugares.length > 0) && (
-        <Compras resposta={resposta} aoAjustarTeto={aoAjustarTeto} />
+      {(votacao !== undefined || mostrarCompras) && (
+        <div className="acoes-da-resposta">
+          {votacao !== undefined && <PorEmVotacao criar={votacao} />}
+          {mostrarCompras && <Compras resposta={resposta} aoAjustarTeto={aoAjustarTeto} />}
+        </div>
       )}
-      {resposta.creditos.length > 0 && (
-        <ul className="creditos">
+      {(resposta.lugares.length > 0 || resposta.creditos.length > 0) && (
+        <ul className="creditos rodape-da-resposta">
+          {/* O banco não tem horário de funcionamento (RF-15): um aviso só, e não um por cartão. */}
+          {resposta.lugares.length > 0 && <li>Confirme o horário no lugar antes de ir</li>}
           {resposta.creditos.map((credito) => (
             <li key={credito}>{credito}</li>
           ))}
+          {fontesDosLugares(resposta) !== '' && (
+            <li>Fonte de cada lugar no Overture: {fontesDosLugares(resposta)}</li>
+          )}
         </ul>
       )}
     </div>

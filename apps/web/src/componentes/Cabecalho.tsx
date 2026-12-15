@@ -1,13 +1,20 @@
 import type { EstadoDaLocalizacao, NomeDoLocal } from '../localizacao.js';
-import { IconeAjustes, IconeEstrela, IconeLocal, IconeSemLocal } from './Icones.js';
+import {
+  IconeAjustes,
+  IconeDescer,
+  IconeEstrela,
+  IconeSemLocal,
+  IlustraMarca,
+  IlustraPino,
+} from './Icones.js';
 
 export function Logo() {
   return (
     <div className="logo">
-      <span className="logo-marca" aria-hidden="true">
-        ?
+      <IlustraMarca />
+      <span className="logo-nome">
+        qual é o <span className="logo-destaque">rolê</span>?
       </span>
-      <span className="logo-nome">Qual é o rolê?</span>
     </div>
   );
 }
@@ -53,12 +60,16 @@ export function Localizacao({
   const { antes, destaque } = descricao(estado, local);
   return (
     <button type="button" className="local" onClick={aoMudar}>
-      <IconeLocal tamanho={16} />
+      <span className="local-icone">
+        <IlustraPino />
+      </span>
       <span className="local-texto">
-        {antes} <strong>{destaque}</strong>
+        <span className="local-antes">{antes} </span>
+        <strong>{destaque}</strong>
       </span>
       <span className="local-mudar">
-        Mudar<span className="so-largo"> localização</span>
+        Mudar<span className="so-leitor"> localização</span>
+        <IconeDescer tamanho={14} espessura={2.4} />
       </span>
     </button>
   );

@@ -1,10 +1,12 @@
 import { NOME_DA_OFERTA, usdc } from '../formatos.js';
 import type { Resposta } from '../tipos.js';
+import { IconeMoeda } from './Icones.js';
 
 const BASESCAN = 'https://sepolia.basescan.org/tx/';
 
 /**
- * As compras, os bloqueios e o total do pedido (RF-27). Tudo vem do extrato do orçamento, montado
+ * As compras, os bloqueios e o total do pedido (RF-27), num bloco discreto e fechado: a pessoa
+ * abre se quiser ver cada compra e o pagamento no BaseScan. Tudo vem do extrato do orçamento, montado
  * pelo código; o modelo não escreve nada aqui.
  */
 export function Compras({
@@ -23,12 +25,14 @@ export function Compras({
   const parte = teto > 0 ? Math.min(100, (usado / teto) * 100) : 0;
   const sobra = Math.max(0, teto - usado);
   return (
-    <details className="compras" open>
+    <details className="compras">
       <summary>
-        <span className="compras-titulo">Informações compradas neste pedido</span>
+        <IconeMoeda />
+        <span className="compras-titulo">Informações compradas</span>
         <span className="compras-total">
           <strong>{usdc(total.gasto)}</strong> de {usdc(total.teto)}
         </span>
+        <span className="compras-ver" aria-hidden="true" />
       </summary>
       <div className="compras-corpo">
         <div

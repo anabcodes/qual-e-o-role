@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { criarApi } from './api.js';
 import type { Autenticacao } from './autenticacao.js';
+import { Degrades } from './componentes/Icones.js';
 import { Login } from './componentes/Login.js';
 import { Principal } from './componentes/Principal.js';
 import type { ConfigDoSite } from './config.js';
@@ -41,29 +42,32 @@ export function App({
     });
   }, [autenticacao]);
 
-  if (sessao === 'verificando') {
-    return (
+  const tela =
+    sessao === 'verificando' ? (
       <p className="carregando" role="status">
         Carregando…
       </p>
-    );
-  }
-  if (sessao === 'fora') {
-    return (
+    ) : sessao === 'fora' ? (
       <Login
         autenticacao={autenticacao}
         aoEntrar={() => {
           setSessao('dentro');
         }}
       />
+    ) : (
+      <Principal
+        api={api}
+        geolocalizacao={geolocalizacao}
+        aoSair={sair}
+        {...(intervaloMs !== undefined && { intervaloMs })}
+      />
     );
-  }
+
+  // Os degradês das ilustrações (logo, pino, categorias e dado) ficam num lugar só.
   return (
-    <Principal
-      api={api}
-      geolocalizacao={geolocalizacao}
-      aoSair={sair}
-      {...(intervaloMs !== undefined && { intervaloMs })}
-    />
+    <>
+      <Degrades />
+      {tela}
+    </>
   );
 }

@@ -1,8 +1,10 @@
-import '@fontsource/bricolage-grotesque/500.css';
-import '@fontsource/bricolage-grotesque/700.css';
-import '@fontsource/inter/400.css';
-import '@fontsource/inter/500.css';
-import '@fontsource/inter/600.css';
+// As fontes do design (Unbounded nos títulos, Onest no texto) vão no pacote do site, só com os
+// caracteres latinos: nada é pedido ao Google Fonts.
+import '@fontsource/onest/latin-400.css';
+import '@fontsource/onest/latin-500.css';
+import '@fontsource/onest/latin-600.css';
+import '@fontsource/unbounded/latin-500.css';
+import '@fontsource/unbounded/latin-600.css';
 import './estilos.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';

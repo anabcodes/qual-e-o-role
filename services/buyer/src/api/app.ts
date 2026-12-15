@@ -266,7 +266,12 @@ export function criarApiDoBuyer(dependencias: DependenciasDaApi) {
         paginaDaVotacao({
           votacao,
           agora: agora(),
-          ...(meuVoto !== undefined && { meuVoto, placar: placarDe(votacao, votos) }),
+          ...(meuVoto !== undefined && {
+            meuVoto,
+            placar: placarDe(votacao, votos),
+            // Logo depois do voto (`?votou=1`), a cédula cai na urna; ao recarregar, também.
+            acabouDeVotar: evento.queryStringParameters?.votou === '1',
+          }),
         }),
       );
     }
@@ -299,10 +304,11 @@ export function criarApiDoBuyer(dependencias: DependenciasDaApi) {
       const seguro = local(dominioDe(evento)) ? '' : '; Secure';
       // Um voto por aparelho: o id fica num cookie só desta votação, que some com ela.
       const cookie = `${COOKIE_DO_VOTANTE}=${votante}; Path=/v/${votacao.id}; Max-Age=${String(restam)}; HttpOnly; SameSite=Lax${seguro}`;
-      // Depois do voto, volta para a página (o placar), sem repetir o envio ao recarregar.
+      // Depois do voto, volta para a página (o placar), sem repetir o envio ao recarregar. O
+      // `?votou=1` só liga a animação do voto caindo na urna.
       return {
         statusCode: 303,
-        headers: { ...CABECALHOS_DA_PAGINA, location: `/v/${votacao.id}` },
+        headers: { ...CABECALHOS_DA_PAGINA, location: `/v/${votacao.id}?votou=1` },
         body: '',
         cookies: [cookie],
       };

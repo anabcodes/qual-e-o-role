@@ -8,7 +8,7 @@ A pessoa quer sair, mas não sabe o que fazer ou não sabe o que procurar. Ela d
 que não sabe, e o agente devolve poucas opções boas e perto, que combinam com a hora, com quem vai e com o tempo. A
 busca no banco de lugares é grátis. Quando uma informação a mais muda a resposta, o agente compra essa informação
 por x402, dentro de um teto por tarefa, e mostra cada compra com o motivo. A tela ajuda quem não sabe por onde começar, com
-categorias e atalhos clicáveis, e mostra os lugares em cartões e no mapa.
+categorias clicáveis e o "Me surpreenda", e mostra os lugares em cartões e no mapa.
 
 ## 2. Requisitos funcionais
 
@@ -26,8 +26,8 @@ categorias e atalhos clicáveis, e mostra os lugares em cartões e no mapa.
 
 | Id | Requisito |
 | --- | --- |
-| RF-06 | Ao abrir o chat, a tela deve mostrar "O que você quer fazer?" com categorias de rolê clicáveis, para dar ideias. |
-| RF-07 | A tela deve ter atalhos que começam a conversa com um clique, como "Me surpreenda" e "Lugares perto de mim". Clicar num atalho ou numa categoria equivale a escrever o pedido. |
+| RF-06 | Ao abrir o chat, a tela deve mostrar uma saudação pela hora do dia e "O que você quer fazer hoje?", com a caixa do pedido no meio da tela e categorias de rolê clicáveis, para dar ideias. |
+| RF-07 | A caixa do pedido tem o "Me surpreenda", que começa a conversa com um clique, e exemplos de pedido que mudam com a hora do dia. Clicar numa categoria escreve o começo do pedido na caixa, e os ajustes opcionais "Com quem?" e "Quando?" completam a frase; a pessoa pode editar e manda com "Bora". |
 | RF-08 | As informações devem aparecer de forma visual: cada lugar num cartão (nome, tipo, distância e, quando comprados, foto, resumo e clima), com o mapa ao lado. |
 
 ### Localização
@@ -45,9 +45,9 @@ categorias e atalhos clicáveis, e mostra os lugares em cartões e no mapa.
 | Id    | Requisito                                                                                                                                                                                                                       |
 | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | RF-12 | O sistema deve buscar, no banco de lugares, os lugares dos tipos escolhidos dentro do raio do modo de ir: 2 km a pé, 5 km de bicicleta e 10 km de carro.                                                                         |
-| RF-13 | O resultado deve aparecer no chat e no mapa, com o nome, o tipo, a distância em linha reta e, quando o banco tiver, o endereço de cada lugar (M4). O cartão e o balão da gota do lugar selecionado no mapa têm o link "Ver no Maps" (busca pelo nome, endereço e cidade), pelo Maps URLs do Google, abrindo numa aba nova. |
+| RF-13 | O resultado deve aparecer no chat e no mapa, com o nome, o tipo, a distância (em linha reta, escrita só como "a 650 m", com a explicação numa dica) e, quando o banco tiver, o endereço de cada lugar (M4). O cartão e o balão da gota do lugar selecionado no mapa têm o link "Ver no Maps" (busca pelo nome, endereço e cidade), pelo Maps URLs do Google, abrindo numa aba nova. |
 | RF-14 | O sistema deve aplicar uma tabela de regras por tipo de lugar, versionada no repositório: período típico (não sugere balada de manhã), companhia (com crianças, tira bar e balada) e tamanho do grupo (grupo grande favorece lugares que comportam mais gente). |
-| RF-15 | Como o banco não tem horário de funcionamento, o período típico só ordena a lista, e todo cartão mostra "confirme o horário". O sistema nunca mostra um horário inventado.                                                          |
+| RF-15 | Como o banco não tem horário de funcionamento, o período típico só ordena a lista, e a resposta com lugares mostra uma vez, no fim, "Confirme o horário no lugar antes de ir". O sistema nunca mostra um horário inventado.                                                          |
 | RF-16 | "Me surpreenda" deve sortear, dentro do raio, um lugar de um tipo raro na cidade.                                                                                                                                                  |
 | RF-17 | O banco de lugares deve cobrir uma lista fixa de cidades, gerada por um script a partir do Overture Maps só com os tipos de lugar que o app usa. Fora dessas cidades, o site continua aberto, com a posição real, e mostra um aviso que não bloqueia ("O app ainda não cobre <cidade>"); o agente avisa que a região não é coberta e não busca lugares. |
 
@@ -103,7 +103,7 @@ mais caro e mais rico, mas só existe para lugares conhecidos. O Clima e céu é
 
 | Id    | Requisito |
 | ----- | --------- |
-| RF-38 | A pessoa pode salvar um lugar pelo botão "Salvar" do cartão e ver os lugares salvos na tela "Meus lugares", no cabeçalho, com o nome, o tipo, o endereço, o link "Ver no Maps" e o botão "Remover" (M6). Os lugares ficam na conta, numa tabela do DynamoDB só da api do buyer, e aparecem em qualquer aparelho. O site manda só o id: nome, tipo, coordenada e endereço são lidos do arquivo da cidade. Cada pessoa guarda até 200 lugares; as rotas exigem login (`401` sem token) e uma pessoa nunca lê nem apaga os lugares de outra (`404`). Cada lugar salvo fica em "Quero ir" (ao salvar, e os salvos antes do M10) ou "Já fui" (M10): o cartão salvo tem os dois botões, e "Meus lugares" separa a lista em duas abas, com a contagem, e move o lugar entre elas. Trocar o estado não muda a data em que o lugar foi salvo. O agente usa a lista em toda recomendação: a api lê a lista da própria pessoa (até 30 "Quero ir" e 100 "Já fui", só id, nome, tipo e estado, nunca do navegador) e manda com o pedido; o código marca os lugares salvos nos resultados das buscas e acrescenta até 3 "Quero ir" que combinam com a busca mesmo fora dos primeiros resultados. O agente mostra primeiro um "Quero ir" que combina com o pedido, dizendo por quê; um "Já fui" pode ser sugerido com o aviso de que a pessoa já foi, mas sem ocupar todas as opções; e o "Me surpreenda" só sorteia um "Já fui" se não houver outro lugar. |
+| RF-38 | A pessoa pode salvar um lugar pelo botão "Salvar" do cartão e ver os lugares salvos na tela "Meus lugares", no cabeçalho, com o nome, o tipo, o endereço, o link "Ver no Maps" e o botão "Remover" (M6). Os lugares ficam na conta, numa tabela do DynamoDB só da api do buyer, e aparecem em qualquer aparelho. O site manda só o id: nome, tipo, coordenada e endereço são lidos do arquivo da cidade. Cada pessoa guarda até 200 lugares; as rotas exigem login (`401` sem token) e uma pessoa nunca lê nem apaga os lugares de outra (`404`). Cada lugar salvo fica em "Quero ir" (ao salvar, e os salvos antes do M10) ou "Já fui" (M10): o lugar salvo entra em "Quero ir", e "Meus lugares" separa a lista em duas abas, com a contagem, e move o lugar entre elas. Trocar o estado não muda a data em que o lugar foi salvo. O agente usa a lista em toda recomendação: a api lê a lista da própria pessoa (até 30 "Quero ir" e 100 "Já fui", só id, nome, tipo e estado, nunca do navegador) e manda com o pedido; o código marca os lugares salvos nos resultados das buscas e acrescenta até 3 "Quero ir" que combinam com a busca mesmo fora dos primeiros resultados. O agente mostra primeiro um "Quero ir" que combina com o pedido, dizendo por quê; um "Já fui" pode ser sugerido com o aviso de que a pessoa já foi, mas sem ocupar todas as opções; e o "Me surpreenda" só sorteia um "Já fui" se não houver outro lugar. |
 
 ### Minhas conversas
 
@@ -121,7 +121,7 @@ mais caro e mais rico, mas só existe para lugares conhecidos. O Clima e céu é
 
 | Id    | Requisito                                                                                                                                                                        |
 | ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| RF-37 | A tela deve mostrar os créditos de cada fonte usada: OpenFreeMap e © colaboradores do OpenStreetMap no mapa, a fonte de cada lugar do Overture, "Dados da MET Norway", e o autor e a licença de cada texto e foto da Wikimedia. |
+| RF-37 | A tela deve mostrar os créditos de cada fonte usada: OpenFreeMap e © colaboradores do OpenStreetMap no mapa, a fonte de cada lugar do Overture (numa linha no fim da resposta, com o número dos lugares de cada fonte), "Dados da MET Norway", e o autor e a licença de cada texto e foto da Wikimedia. |
 
 ## 3. Requisitos não funcionais
 
