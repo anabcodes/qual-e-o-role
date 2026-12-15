@@ -527,7 +527,7 @@ O `apps/web/public/config.json` com os valores da AWS fica só no computador da 
 | M11 · Respostas sem invenção e dados da cidade | planejado | — | começar quando a Ana pedir |
 | M12 · Visual novo | feito | PR #25, no ar | — |
 | M13 · Página de entrada, link da votação e Meus lugares | feito, no ar (deploy de 15/12/2026) | PR #26 | — |
-| M14 · Cota por pessoa e teto do admin | feito, falta o PR | branch `feat/cota-por-pessoa` | revisão da Ana, PR, deploy e entrar no grupo `admin` |
+| M14 · Cota por pessoa e teto do admin | feito, no ar (deploy de 15/12/2026) | PR #27 | merge do PR e entrar no grupo `admin` |
 
 ### M1 · Ajustes do prompt de compras
 
