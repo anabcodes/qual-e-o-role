@@ -10,6 +10,13 @@ import {
  * Meus lugares (M6): os lugares que a pessoa salvou, na conta dela. Os dados vêm do arquivo da
  * cidade no momento de salvar (nunca do navegador); a pessoa só escolhe o id.
  */
+/**
+ * Quero ir ou Já fui (M10). Ao salvar, o lugar fica em "Quero ir"; os lugares salvos antes do
+ * M10, sem o campo, também contam como "Quero ir".
+ */
+export const ESTADOS_DO_LUGAR = ['quero_ir', 'ja_fui'] as const;
+export type EstadoDoLugar = (typeof ESTADOS_DO_LUGAR)[number];
+
 export interface LugarSalvo {
   id: string;
   nome: string;
@@ -18,6 +25,7 @@ export interface LugarSalvo {
   lat: number;
   lon: number;
   endereco?: string;
+  estado: EstadoDoLugar;
   salvoEm: string;
 }
 
@@ -29,7 +37,7 @@ export type ResultadoDeSalvar = 'salvo' | 'cheio';
 export interface RepositorioDeLugaresSalvos {
   /** Os lugares da pessoa, do mais novo para o mais antigo. */
   listar(dono: string): Promise<LugarSalvo[]>;
-  /** Salva (ou atualiza) um lugar. Um lugar novo além do limite não entra. */
+  /** Salva (ou atualiza, como na troca de Quero ir para Já fui) um lugar. Um lugar novo além do limite não entra. */
   salvar(dono: string, lugar: LugarSalvo): Promise<ResultadoDeSalvar>;
   /** Apaga um lugar da própria pessoa. Devolve se ele existia. */
   remover(dono: string, lugarId: string): Promise<boolean>;
@@ -52,6 +60,7 @@ function paraLugar(item: Record<string, unknown>): LugarSalvo {
     lat: lugar.lat,
     lon: lugar.lon,
     ...(lugar.endereco !== undefined && { endereco: lugar.endereco }),
+    estado: lugar.estado === 'ja_fui' ? 'ja_fui' : 'quero_ir',
     salvoEm: lugar.salvoEm,
   };
 }

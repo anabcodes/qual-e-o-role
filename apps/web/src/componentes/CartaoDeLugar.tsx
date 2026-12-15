@@ -171,11 +171,42 @@ function BotaoSalvar({ lugar }: { lugar: LugarDaResposta }) {
   );
 }
 
-/** "Ver no Maps", pelo Maps URLs do Google (M4), e o "Salvar" (M6). */
+/** Depois de salvo, o lugar fica em "Quero ir" ou "Já fui" (M10): os dois botões trocam. */
+function EstadoDoLugar({ lugar }: { lugar: LugarDaResposta }) {
+  const meus = useContextoMeusLugares();
+  const estado = meus?.estados.get(lugar.id);
+  if (!meus || estado === undefined) return null;
+  const ocupado = meus.ocupados.has(lugar.id);
+  return (
+    <div className="estado-do-lugar" role="group" aria-label={`Você já foi a ${lugar.nome}?`}>
+      {(
+        [
+          ['quero_ir', 'Quero ir'],
+          ['ja_fui', 'Já fui'],
+        ] as const
+      ).map(([valor, rotulo]) => (
+        <button
+          key={valor}
+          type="button"
+          aria-pressed={estado === valor}
+          disabled={ocupado}
+          onClick={() => {
+            if (estado !== valor) void meus.marcar(lugar.id, valor);
+          }}
+        >
+          {rotulo}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** "Ver no Maps", pelo Maps URLs do Google (M4), o "Salvar" (M6) e o Quero ir ou Já fui (M10). */
 export function LinksDoMaps({ lugar }: { lugar: LugarDaResposta }) {
   return (
     <div className="links-do-maps">
       <BotaoSalvar lugar={lugar} />
+      <EstadoDoLugar lugar={lugar} />
       <a
         className="botao-secundario botao-pequeno"
         href={verNoMaps(lugar)}

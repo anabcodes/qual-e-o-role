@@ -3,6 +3,7 @@ import { Agent, type MessageData, type Model } from '@strands-agents/sdk';
 import type { EstadoDaCompra, Extrato } from '../carteira/orcamento.js';
 import { periodoDe, type Posicao, type Resultado } from '../lugares/busca.js';
 import { type Cidade, cidadeQueCobre } from '../lugares/cidade.js';
+import type { LugarDaLista } from '../lugares/lista.js';
 import {
   criarFerramentas,
   type DependenciasDasFerramentas,
@@ -30,6 +31,8 @@ export interface PedidoDaTarefa {
   historico?: Fala[];
   /** Dados comprados em pedidos anteriores da conversa, lidos pela api do DynamoDB (M1.1). */
   compradas?: Comprada[];
+  /** Quero ir e Já fui (M10): a lista de Meus lugares da pessoa, lida pela api. */
+  salvos?: LugarDaLista[];
 }
 
 export interface DependenciasDoAgente extends DependenciasDasFerramentas {
@@ -179,7 +182,14 @@ export async function executarTarefa(
   const agora = dependencias.agora();
   const cidades = await dependencias.cidades();
   const compradasAntes = pedido.compradas ?? [];
-  const sessao = new Sessao(pedido.tarefaId, pedido.posicao, cidades, compradasAntes);
+  const lista = pedido.salvos ?? [];
+  const sessao = new Sessao(
+    pedido.tarefaId,
+    pedido.posicao,
+    cidades,
+    compradasAntes,
+    new Map(lista.map((l) => [l.id, l.estado])),
+  );
   const coberta = pedido.posicao && cidadeQueCobre(pedido.posicao);
   if (pedido.posicao && !coberta) {
     sessao.avisos.add('Sua localização está fora das cidades cobertas pelo app.');
@@ -201,6 +211,8 @@ export async function executarTarefa(
         ...(c.lugar !== undefined && { lugar: c.lugar }),
         ...(c.lugarId !== undefined && { lugarId: c.lugarId }),
       })),
+      queroIr: lista.filter((l) => l.estado === 'quero_ir').map((l) => `${l.nome} (${l.tipo})`),
+      jaFui: lista.filter((l) => l.estado === 'ja_fui').length,
     }),
     printer: false,
   });
@@ -298,9 +310,14 @@ export function correcaoNecessaria(sessao: Sessao, texto: string): string | unde
   );
 }
 
-/** O que foi suposto nas buscas que trouxeram os lugares mostrados, sem repetir (RF-03). */
+/**
+ * O que foi suposto nas buscas que trouxeram os lugares mostrados, sem repetir (RF-03), e quantos
+ * deles vieram da lista Quero ir da pessoa (M10).
+ */
 function padroesDos(sessao: Sessao, lugares: readonly LugarDaResposta[]): string[] {
-  return [...new Set(lugares.flatMap((l) => sessao.padroesDoLugar.get(l.id) ?? []))];
+  const supostos = new Set(lugares.flatMap((l) => sessao.padroesDoLugar.get(l.id) ?? []));
+  const daLista = lugares.filter((l) => sessao.salvos.get(l.id) === 'quero_ir').length;
+  return [...supostos, ...(daLista > 0 ? [`${String(daLista)} da sua lista Quero ir`] : [])];
 }
 
 /** Monta a resposta só com o que o código registrou (RF-27). */

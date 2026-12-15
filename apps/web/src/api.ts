@@ -1,4 +1,5 @@
 import type {
+  EstadoDoLugar,
   ConfigDoBuyer,
   ConversaGravada,
   LugarSalvo,
@@ -66,8 +67,11 @@ export interface ApiDoBuyer {
   localizar(nome: string): Promise<LugarAchado[]>;
   /** Meus lugares (M6), na conta da pessoa. */
   meusLugares(): Promise<LugarSalvo[]>;
-  /** Salva pelo id: a api lê os dados do lugar no arquivo da cidade. */
-  salvarLugar(id: string): Promise<LugarSalvo>;
+  /**
+   * Salva pelo id: a api lê os dados do lugar no arquivo da cidade. Com o estado, marca o lugar
+   * como Quero ir ou Já fui (M10).
+   */
+  salvarLugar(id: string, estado?: EstadoDoLugar): Promise<LugarSalvo>;
   removerLugar(id: string): Promise<void>;
   /** Minhas conversas (M8), na conta da pessoa. */
   conversas(): Promise<ResumoDaConversa[]>;
@@ -139,10 +143,11 @@ export function criarApi(
       const { lugares } = await chamar<{ lugares: LugarSalvo[] }>('GET', '/meus-lugares');
       return lugares;
     },
-    async salvarLugar(id) {
+    async salvarLugar(id, estado) {
       const { lugar } = await chamar<{ lugar: LugarSalvo }>(
         'PUT',
         `/meus-lugares/${encodeURIComponent(id)}`,
+        estado === undefined ? undefined : { estado },
       );
       return lugar;
     },

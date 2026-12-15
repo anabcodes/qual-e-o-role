@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { type ApiDoBuyer, ErroDaApi } from './api.js';
-import type { LugarSalvo } from './tipos.js';
+import type { EstadoDoLugar, LugarSalvo } from './tipos.js';
 
 /** Meus lugares (M6): a lista da conta, carregada ao abrir, e o que o cartão precisa saber. */
 export interface MeusLugares {
@@ -9,9 +9,13 @@ export interface MeusLugares {
   erro: string | undefined;
   /** Ids salvos, para o botão do cartão. */
   salvos: ReadonlySet<string>;
+  /** Quero ir ou Já fui de cada lugar salvo (M10). */
+  estados: ReadonlyMap<string, EstadoDoLugar>;
   /** Ids com uma gravação em andamento. */
   ocupados: ReadonlySet<string>;
   alternar: (id: string) => Promise<void>;
+  /** Marca um lugar salvo como Quero ir ou Já fui (M10). */
+  marcar: (id: string, estado: EstadoDoLugar) => Promise<void>;
   remover: (id: string) => Promise<void>;
   recarregar: () => void;
 }
@@ -55,6 +59,10 @@ export function useMeusLugares(
   }, [api, falhou, versao]);
 
   const salvos = useMemo(() => new Set((lugares ?? []).map((l) => l.id)), [lugares]);
+  const estados = useMemo(
+    () => new Map((lugares ?? []).map((l) => [l.id, l.estado] as const)),
+    [lugares],
+  );
 
   const ocupar = (id: string, sim: boolean) => {
     setOcupados((atual) => {
@@ -106,12 +114,29 @@ export function useMeusLugares(
     [api, falhou, remover, salvos],
   );
 
+  const marcar = useCallback(
+    async (id: string, estado: EstadoDoLugar) => {
+      ocupar(id, true);
+      try {
+        const lugar = await api.salvarLugar(id, estado);
+        // Trocar o estado não muda a ordem da lista.
+        setLugares((atual) => atual?.map((l) => (l.id === id ? lugar : l)));
+        setErro(undefined);
+      } catch (e) {
+        falhou(e, 'Não consegui mudar agora. Tente de novo.');
+      } finally {
+        ocupar(id, false);
+      }
+    },
+    [api, falhou],
+  );
+
   const recarregar = useCallback(() => {
     setErro(undefined);
     setVersao((v) => v + 1);
   }, []);
 
-  return { lugares, erro, salvos, ocupados, alternar, remover, recarregar };
+  return { lugares, erro, salvos, estados, ocupados, alternar, marcar, remover, recarregar };
 }
 
 /** O cartão lê daqui; sem provedor (o cartão sozinho), o botão Salvar não aparece. */

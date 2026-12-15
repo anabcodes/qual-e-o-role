@@ -290,6 +290,8 @@ O que foi descoberto num passo e precisa ser feito em outro. Ao concluir um item
 
 | Onde | Pendência | Descoberta em |
 | --- | --- | --- |
+| Ana, design | Ajustar o design ao M10: no cartão salvo, os botões "Quero ir" e "Já fui" lado a lado, ao lado do "Salvo" (o marcado em verde claro); em "Meus lugares", as abas "Quero ir (n)" e "Já fui (n)", o botão "Já fui" ou "Quero ir de novo" em cada lugar e os textos de aba vazia ("Nada em Quero ir. …" e "Nada em Já fui. …"); a linha "Considerei" com "1 da sua lista Quero ir". | M10 |
+| P11 | Depois do deploy do M10: salvar um lugar (fica em Quero ir), marcar outro como Já fui e conferir as abas em outro aparelho; pedir um rolê que combine com o Quero ir (ele vem primeiro, com "você salvou para ir" e a linha "Considerei" contando); pedir algo em que entre um Já fui (vem com o aviso, e não sozinho); e um "Me surpreenda" que não sorteie um Já fui. | M10 |
 | Ana, design | Ajustar o design ao M9: o botão "Pôr em votação" (ícone de urna) abaixo dos cartões, com a linha "Manda as opções para o grupo votar, sem precisar de conta. O link vale 24 horas."; depois de criar, "Link copiado." ou "Link da votação:" com o link e o botão "Compartilhar de novo". A página pública da votação (`GET /v/{id}`): "Bora decidir o rolê?", os cartões com "Votar" e "Ver no Maps", o placar com barras depois do voto ("Seu voto", "Mudar para esta"), o rodapé com a votação anônima e os créditos, e as páginas "Esta votação já terminou" e "Votação não encontrada". | M9 |
 | P11 | Depois do deploy do M9: pôr uma resposta em votação no celular (abre o compartilhamento) e no computador (copia o link); abrir o link em outro celular, sem conta, votar e trocar o voto; ver o placar no aparelho de quem criou; tentar criar a votação sem login (`401`). | M9 |
 | Ana, design | Ajustar o design ao M8: no computador, uma barra à esquerda (280 px) com "Nova conversa" e a lista agrupada em Hoje, Ontem, Últimos 7 dias e Mais antigas; a conversa aberta fica destacada em branco; cada linha tem uma lixeira, e apagar pede confirmação na própria linha ("Apagar “…”?" com Apagar e Cancelar). No celular, um botão de balão à esquerda da marca abre a mesma lista numa gaveta ("Conversas") que entra pela esquerda. Texto da lista vazia: "Suas conversas aparecem aqui, em qualquer aparelho em que você entrar." Avisos: "Abrindo a conversa…" e "Esta conversa não existe mais." | M8 |
@@ -515,8 +517,9 @@ O `apps/web/public/config.json` com os valores da AWS fica só no computador da 
 | M6 · Meus lugares | feito | PR #20, no ar | — |
 | M7 · Recomendar antes de perguntar | feito | PR #21, no ar | — |
 | M8 · Minhas conversas | feito | PR #22, no ar | — |
-| M9 · Votação do rolê | feito, falta o PR | branch `feat/m9-votacao`, com o plano do M9 e do M10 | PR e deploy da Ana |
-| M10 · Quero ir e Já fui | planejado | — | depois do M9 |
+| M9 · Votação do rolê | feito | PR #23, no ar | — |
+| M10 · Quero ir e Já fui | feito, falta o PR | branch `feat/m10-quero-ir-ja-fui` | PR |
+| M11 · Respostas sem invenção e dados da cidade | planejado | — | começar quando a Ana pedir |
 
 ### M1 · Ajustes do prompt de compras
 
@@ -776,29 +779,69 @@ O `apps/web/public/config.json` com os valores da AWS fica só no computador da 
 - **Objetivo:** cada lugar salvo fica como **"Quero ir"** ou **"Já fui"**, e o agente **usa a lista nas
   recomendações**, sempre: saber disso e não usar não adianta nada (Ana, 14/12/2026). "Já fui" não tira o lugar
   das sugestões, porque a pessoa pode querer voltar: o agente só avisa que ela já foi.
-- **O que será feito:**
-  - o item de `MeusLugares` ganha `estado` (`quero_ir` ou `ja_fui`). Ao salvar, fica `quero_ir`; os lugares já
+- **O que foi feito:**
+  - o item de `MeusLugares` ganhou `estado` (`quero_ir` ou `ja_fui`). Ao salvar, fica `quero_ir`; os lugares já
     salvos, sem o campo, contam como `quero_ir`;
-  - o `PUT /meus-lugares/{lugarId}` passa a aceitar `{ estado }` (validado com zod). Os dados do lugar continuam
-    vindo do arquivo da cidade, nunca do navegador;
-  - tela: no cartão, depois de salvo, o botão alterna entre "Quero ir" e "Já fui"; em "Meus lugares", duas abas,
-    "Quero ir" e "Já fui", com a contagem;
-  - agente: a api lê a lista da própria pessoa e manda junto com o pedido, como já faz com as compras (proposta:
-    até 30 "Quero ir" e até 100 "Já fui", só id, nome e tipo). Nos resultados das buscas, o código marca os
-    lugares salvos (`salvo: 'quero_ir' | 'ja_fui'`), e o prompt diz:
-    - quando um lugar de "Quero ir" combina com o pedido (e com o tempo, se o Clima foi comprado), sugerir ele
-      primeiro e dizer por quê ("você salvou para ir");
-    - um lugar de "Já fui" pode ser sugerido, avisando ("você já foi; que tal voltar?"), mas não ocupa todas as
-      opções: pelo menos uma é um lugar novo para a pessoa, quando a busca tiver;
-    - em "Me surpreenda", a surpresa é um lugar novo; "Já fui" só entra se não houver outro;
-  - o cartão mostra o selo "Quero ir" ou "Já fui" nos lugares salvos, e a linha "Considerei" conta o que veio da
-    lista ("1 da sua lista Quero ir").
+  - o `PUT /meus-lugares/{lugarId}` aceita `{ estado }` (validado com zod). Trocar o estado não muda a data em que
+    o lugar foi salvo, e salvar de novo sem estado mantém o que estava. Os dados do lugar continuam vindo do
+    arquivo da cidade, nunca do navegador;
+  - tela: no cartão salvo, os botões "Quero ir" e "Já fui" lado a lado (o marcado fica em verde claro), que
+    servem também de selo; em "Meus lugares", as abas "Quero ir" e "Já fui", com a contagem, e em cada lugar o
+    botão que o move para a outra aba ("Já fui" ou "Quero ir de novo");
+  - agente: a api lê a lista da própria pessoa e manda com o pedido (`salvos`, até 30 "Quero ir" e até 100 "Já
+    fui", só id, nome, tipo e estado; `services/buyer/src/lugares/lista.ts`). No código
+    (`services/buyer/src/agente/ferramentas.ts`):
+    - os resultados das buscas levam `salvo: 'quero_ir' | 'ja_fui'`;
+    - a busca acrescenta, depois dos 10 primeiros, até 3 "Quero ir" que também combinam com ela (no raio, no tipo
+      e no período), para o agente poder sugerir o que a pessoa quer conhecer;
+    - o `me_surpreenda` só sorteia um "Já fui" se não houver outro lugar;
+  - prompt: a seção "Lista da pessoa" (só quando ela tem lugares salvos) com as regras do plano e os nomes do
+    "Quero ir". Os nomes do "Já fui" não vão ao prompt, só a marca nos resultados, para gastar menos tokens;
+  - a linha "Considerei" conta o que veio da lista ("1 da sua lista Quero ir").
 - **Regras do passo:** Bedrock e DynamoDB simulados nos testes. RF-38 e RF-03 atualizados; a lista vai ao agente
   só pela api, da própria pessoa. Telas no estilo do design atual, com pendência de design (2.8). Deploy: só a Ana.
 - **Pronto quando:** testes cobrem a troca de estado, o `404` no lugar de outra pessoa, a marcação dos salvos nos
   resultados, a recomendação que prefere um "Quero ir", o aviso num "Já fui" e o "Me surpreenda" com um lugar novo
   (modelo roteirizado); capturas a 1280 px e a 390 px; e, depois do deploy da Ana, um pedido que traz um lugar da
   lista "Quero ir" e um "Já fui" sugerido com o aviso.
+
+### M11 · Respostas sem invenção e dados da cidade
+
+- **Quem faz:** agente.
+- **Por quê:** no teste do M10 (14/12/2026), em "na verdade pensei em ir ao shopping, queria um que fosse o mais
+  elogiado de Campo Grande", o agente:
+  - perguntou "Qual shopping você quer explorar?" antes de recomendar, sem cartões, o que fere o M7 (antes de
+    recomendar, só localização, nomes iguais e chuva). A conferência do código (`correcaoNecessaria`) não pegou,
+    porque a pergunta passou por `perguntar`;
+  - depois da escolha, mostrou o cartão a "10 m em linha reta" e escreveu "2,5 km de você": o mais provável é que
+    tenha usado `localizar_por_nome` para achar o destino, e essa ferramenta muda o ponto de partida;
+  - escreveu que o shopping é "o maior e mais completo… com cinema e muita gente", o que nenhuma ferramenta
+    devolveu (fere a 2.7). O banco não tem avaliações, nem nas compras;
+  - não comprou nada, como o prompt manda para shopping e cinema, e preencheu o vazio com invenção;
+  - sugeriu o "Shopping Pantanal", que está no arquivo da cidade (fonte `meta`, R. Mal. Rondon, 1518, colado no
+    Pátio Central) mas não existe com esse nome: o "Ver no Maps" abriu outro shopping. O tipo `shopping` tem
+    lojas que não são shopping (cabeleireiro, agropecuária) e repetições (o Shopping Campo Grande 3 vezes, uma a
+    4 km do lugar certo; o Pátio Central com 3 nomes).
+- **O que será feito:**
+  - **sem invenção (prompt):** o app não tem avaliações; "melhor" ou "mais elogiado" se responde com franqueza
+    (sem notas nem fama) e, para lugar conhecido, comprando o Guia ou a Ficha para descrever com fonte. Nada de
+    "maior", "mais completo" ou "movimentado" sem uma ferramenta que diga isso;
+  - **ponto de partida (código):** `localizar_por_nome` só muda a partida quando a pessoa diz de onde sai; achar
+    um destino pelo nome não mexe na posição (um campo na ferramenta ou uma ferramenta separada), e a distância
+    continua medida da pessoa;
+  - **pergunta antes de recomendar (código):** a conferência passa a pedir correção quando há pergunta sem
+    lugares mostrados, a busca trouxe resultados e não é um dos três casos; a pergunta para afinar não repete as
+    opções dos cartões ("Qual desses cinemas…?");
+  - **dados da cidade (script):** no `gerar-cidade`, usar a confiança do Overture (`confidence`) para descartar
+    entradas duvidosas, juntar as repetições do mesmo lugar (a pendência do P5) e conferir o tipo `shopping`.
+    Gera de novo o arquivo da cidade.
+- **Regras do passo:** Bedrock simulado nos testes (modelo roteirizado com os casos acima). O script lê só o bucket
+  público do Overture, sem credencial. Requisitos atualizados (RF-04 e RF-10, e a qualidade dos dados). Deploy:
+  só a Ana.
+- **Pronto quando:** testes cobrem a resposta sem invenção num pedido de "mais elogiado", a busca de um destino pelo
+  nome sem mudar a partida e a correção de uma pergunta antes de recomendar; o arquivo novo da cidade sem o
+  "Shopping Pantanal" nem as repetições; e, depois do deploy da Ana, a conversa do shopping recomenda já na
+  primeira resposta, com as distâncias certas e sem afirmações sem fonte.
 
 ## 8. Futuro
 
