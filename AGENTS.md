@@ -299,6 +299,8 @@ O que foi descoberto num passo e precisa ser feito em outro. Ao concluir um item
 | Onde | Pendência | Descoberta em |
 | --- | --- | --- |
 | Ana, design | Ajustar o design ao M14: nas Opções avançadas, o bloco "Sua cota de hoje" com a barra (amarelo para laranja), "restam 0,18" ou "acabou por hoje" e a explicação ("As compras saem da carteira do app, e cada pessoa tem uma cota por dia, que volta à meia-noite."); para quem não é admin, o teto sem as opções, com "Quem define o teto é quem administra o app.", sem o "Salvar" e com "Voltar" no lugar de "Cancelar"; o cadeado com "O teto e a cota só mudam fora do chat." | M14 |
+| P11 | O convite do M16 já chegou no estilo novo. Falta conferir o e-mail do código: no login do site, "Esqueci a senha" com uma conta convidada. | M16 |
+| Ana, design | Pôr no design os dois e-mails do M16, feitos direto no código (`infra/lib/emails.ts`): o convite ("Bora achar seu rolê? 🎉", o e-mail e a senha temporária num quadro laranja-claro, "Entrar no app" e a regra da senha nova) e o código ("Seu código chegou", o código num quadro amarelo-claro e "Voltar ao app"), com a marca em texto, a faixa laranja para amarelo e o rodapé. | M16 |
 | P11 | O site do M15 está no ar (`https://main.d32kty6qw338rq.amplifyapp.com`). A cada mudança no front: `npm run build:aws -w apps/web` e `AMPLIFY_APP_ID=d32kty6qw338rq npm run publicar-site -w infra`. Falta conferir: criar uma votação (o link vem no domínio do site), abrir em outro aparelho, votar, trocar o voto e ver a animação do `?votou=1`; se o voto ou o cookie não passarem pelo repasse, fazer o deploy sem o `apiUrl` (o link volta para o domínio da API). Conferir no Billing, depois de alguns dias, o custo do Amplify. | M15 |
 | P11 | Depois do deploy do M14: entrar no grupo `admin` (`aws cognito-idp admin-add-user-to-group --user-pool-id <UserPoolId> --username <seu e-mail> --group-name admin`), sair e entrar de novo no site (o token novo traz o grupo) e conferir que o teto muda pela tela; com uma conta convidada fora do grupo, ver a cota e o teto sem poder mudar. Conferir a cota com `TABELA_ORCAMENTO=<TabelaOrcamento> npm run cota -w services/buyer`. | M14 |
 | Ana, design | Ajustar o design ao M13: a página de entrada (sem sessão), com o selo "Em Campo Grande (MS)", o título "Do “não sei o que fazer” ao rolê decidido.", o botão "Entrar e achar meu rolê" com "Acesso só por convite.", o exemplo ilustrativo de conversa (a primeira dobra ocupa a tela inteira e a largura acompanha a tela, com margens proporcionais), "Como funciona" com os três passos e o rodapé branco com a marca, a frase do app, "O app" (Como funciona, Entrar, Acesso só por convite) e "Dados" (Overture Maps, OpenFreeMap e OpenStreetMap, MET Norway, Wikidata e Wikipedia); o login refeito: no computador, um painel claro à esquerda, no degradê de laranja suave para amarelo claro, com as ilustrações das categorias, do dado e da urna flutuando e a frase "Bora pro <rolê>?" com a palavra que troca (bar, parque, cinema, pôr do sol, museu, rolê de graça), e o cartão à direita com "Entrar" e "Que bom te ver por aqui.", o olho para mostrar a senha, a seta e os pontinhos de carregando nos botões e o link "Conhecer o Qual é o rolê?" embaixo; no celular, o painel fica em cima, menor. A urna da cédula virou uma ilustração no estilo das categorias e do dado (caixa laranja com degradê, tampa clara e uma cédula com ✓ pairando sobre a fenda, que cai na urna quando a votação abre), também no exemplo da página de entrada. A cédula da votação aberta ("Votação aberta!", "Mande o link para o grupo. Vale até amanhã, 20h05.", o link com "Copiar", sem outro botão). "Meus lugares" em linhas: a marca da aba (estrela ou ✓), o nome, o tipo e o endereço numa linha, "Já fui" ou "Ir de novo" (no celular, só o ícone) e o Maps e o Remover só com ícone; a contagem das abas num selo. | M13 |
@@ -541,6 +543,7 @@ públicos do Cognito). Depois de um deploy que mude esses valores, atualizar o a
 | M13 · Página de entrada, link da votação e Meus lugares | feito, no ar (deploy de 15/12/2026) | PR #26 | — |
 | M14 · Cota por pessoa e teto do admin | feito, no ar (deploy de 15/12/2026) | PR #27 | entrar no grupo `admin` (pendências) |
 | M15 · Site no Amplify | feito, no ar (deploy de 15/12/2026) | PR #29 | o teste da votação pelo link do site (pendências) |
+| M16 · E-mails do login | feito, no ar (deploy de 15/12/2026) | PR #31 | conferir o e-mail do código (pendências) |
 
 ### M1 · Ajustes do prompt de compras
 
@@ -978,6 +981,25 @@ públicos do Cognito). Depois de um deploy que mude esses valores, atualizar o a
   recriado no deploy: o app e a branch são recursos novos, e o CORS só ganha origens. Deploy: só a Ana.
 - **Pronto quando:** testes verdes; depois do deploy da Ana, o site abre no domínio do Amplify, o login funciona
   e uma votação criada lá recebe e troca votos pelo link no domínio do site.
+
+### M16 · E-mails do login
+
+- **Quem faz:** agente. O deploy é só da Ana.
+- **Por quê:** o convite e o código de "Esqueci a senha" saíam com o texto padrão do Cognito, em inglês e sem
+  cara do app (pedido da Ana, 15/12/2026).
+- **O que foi feito:**
+  - `infra/lib/emails.ts`: os dois e-mails em HTML simples (tabelas e estilos na linha, sem imagens, que muitos
+    leitores de e-mail bloqueiam), nas cores do site. O convite traz o e-mail, a senha temporária, a validade de 3
+    dias e a regra da senha nova; o código vem grande, num quadro, com o aviso para quem não pediu;
+  - o botão leva ao site publicado (Amplify ou CloudFront); sem site, os e-mails saem sem o botão. Por isso o
+    `Auth` passou a ser criado depois do site, no stack (os ids dos recursos não mudam);
+  - os e-mails continuam saindo do endereço padrão do Cognito, sem o SES (até 50 por dia). Mudar os textos não
+    recria o User Pool.
+- **Regras do passo:** testes conferem os campos `{username}` e `{####}`, o limite de 20.000 caracteres e o
+  padrão de caracteres do Cognito; telas no código primeiro (exceção da 2.8), com pendência de design. Deploy:
+  só a Ana.
+- **Pronto quando:** testes verdes e, depois do deploy da Ana, um convite reenviado e um código de nova senha
+  chegando no estilo novo.
 
 ## 8. Futuro
 

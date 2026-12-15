@@ -96,7 +96,7 @@ mais caro e mais rico, mas só existe para lugares conhecidos. O Clima e céu é
 
 | Id    | Requisito                                                                                                                                                      |
 | ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| RF-34 | O login deve usar o Amazon Cognito, com cadastro público desligado e acesso só por convite.                                                                     |
+| RF-34 | O login deve usar o Amazon Cognito, com cadastro público desligado e acesso só por convite. O convite e o código para criar uma senha nova chegam por e-mail, em português, no estilo do app, com o botão para o site quando ele está publicado (M16).                                                                     |
 | RF-35 | O frontend exige login. Sem sessão, o site abre na página de entrada (M13): curta, com o valor do app numa frase, um exemplo ilustrativo de conversa (marcado como exemplo), "Como funciona" em três passos, o botão para entrar, que leva ao login, e um rodapé com os créditos das fontes de dados; o acesso continua só por convite, e do login dá para voltar à página de entrada. No login, a senha pode ser mostrada e escondida. As rotas do backend que iniciam tarefas, configuram o teto ou acionam o buyer validam o token de acesso. A única exceção é a página pública da votação (RF-40), que só mostra as opções e grava votos anônimos. |
 | RF-36 | Sem token válido, essas rotas respondem `401`, sem criar tarefa nem iniciar compra.                                                                              |
 

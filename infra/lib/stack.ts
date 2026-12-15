@@ -38,15 +38,19 @@ export class QualEORoleStack extends Stack {
 
     this.dados = new Dados(this, 'Dados');
     this.dados.enviarCidades(props.pastaDasCidades);
-    this.auth = new Auth(this, 'Auth');
-    this.carteira = new Carteira(this, 'Carteira');
-    this.guardrail = new Guardrail(this, 'Guardrail');
     this.web = config.cloudfront ? new Web(this, 'Web') : undefined;
     this.siteAmplify = config.amplify
       ? new SiteAmplify(this, 'SiteAmplify', {
           ...(config.apiUrl !== undefined && { apiUrl: config.apiUrl }),
         })
       : undefined;
+    // Os e-mails do login levam ao site publicado; sem site, vão sem o botão (M16).
+    const siteUrl = this.siteAmplify
+      ? this.siteAmplify.origem
+      : this.web && `https://${this.web.distribuicao.distributionDomainName}`;
+    this.auth = new Auth(this, 'Auth', { ...(siteUrl !== undefined && { siteUrl }) });
+    this.carteira = new Carteira(this, 'Carteira');
+    this.guardrail = new Guardrail(this, 'Guardrail');
 
     this.funcoes = new Funcoes(this, 'Funcoes', {
       dados: this.dados,
