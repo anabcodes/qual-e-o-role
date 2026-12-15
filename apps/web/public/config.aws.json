@@ -1,0 +1,9 @@
+{
+  "api": "https://jys0oqqjq4.execute-api.us-east-1.amazonaws.com",
+  "seller": "https://jys0oqqjq4.execute-api.us-east-1.amazonaws.com",
+  "auth": {
+    "modo": "cognito",
+    "userPoolId": "us-east-1_uFzKFnO43",
+    "clienteId": "r8rvgsj224dniiptmn1a0qidi"
+  }
+}
