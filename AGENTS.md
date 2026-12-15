@@ -282,7 +282,7 @@ Atualize este quadro a cada passo concluído ou mudança de estado, na mesma bra
 | P9 · API e login | feito | PR #12 | — |
 | P10 · Frontend | feito | PR #13 | — |
 | P11 · Deploy | feito | primeiro deploy em 14/12/2026, com a correção do PR #14 | as conferências depois de cada deploy, nas pendências |
-| P12 · Evidências | não começado | — | — |
+| P12 · Evidências | em andamento | PR #28 (rascunho) | evidências da AWS (Ana) e revisão do README |
 
 ### Pendências registradas
 
@@ -461,7 +461,7 @@ O que foi descoberto num passo e precisa ser feito em outro. Ao concluir um item
   `config.json` lido ao abrir o site (local em `public/`; na AWS, gerado pelo CDK com as saídas do stack).
 - **Como testar sem a AWS:** o frontend roda localmente contra os servidores locais do seller e do buyer, com um
   login local que existe só no servidor local.
-- **Sem CloudFront:** o mesmo frontend local também aponta para a API na AWS, trocando só o `config.json`
+- **Sem CloudFront:** o mesmo frontend local também aponta para a API na AWS, com `npm run dev:aws` (que lê o `config.aws.json`)
   (seção 4).
 - **Pronto quando:** o fluxo principal funciona localmente e bate com o design.
 
@@ -505,7 +505,10 @@ Passos combinados com a Ana depois do primeiro deploy (P11), a partir dos testes
   2.8); cada tela nova ou mudada entra nas pendências;
 - requisitos atualizados na mesma branch; os requisitos novos abaixo já têm o acordo da Ana (2.9).
 
-O `apps/web/public/config.json` com os valores da AWS fica só no computador da Ana e nunca entra num commit.
+O `apps/web/public/config.json` fica sempre no modo local (os testes e o fluxo local dependem dele). Os valores da
+AWS ficam no `apps/web/public/config.aws.json`, que entra no repositório por decisão da Ana (15/12/2026), para quem
+avalia rodar o site sem criar arquivo: `npm run dev:aws -w apps/web`. Não são segredos (a URL da API e os ids
+públicos do Cognito). Depois de um deploy que mude esses valores, atualizar o arquivo com a saída `ConfigLocal`.
 
 ### Estado das melhorias
 
