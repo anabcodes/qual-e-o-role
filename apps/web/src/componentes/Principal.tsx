@@ -218,6 +218,8 @@ export function Principal({
 
   const temConversa = conversa.falas.length > 0 || conversa.esperando || conversa.abrindo;
   const mapaAoLado = larga && pinos.length > 0;
+  // No início, a caixa do pedido fica no meio da tela (design novo): o rodapé só vem depois.
+  const noInicio = !temConversa && !semPosicao;
   const mapa = (className: string) => (
     <Mapa
       className={className}
@@ -231,7 +233,11 @@ export function Principal({
 
   return (
     <ContextoMeusLugares.Provider value={meus}>
-      <div className={mapaAoLado ? 'app app-com-mapa' : 'app'}>
+      <div
+        className={['app', mapaAoLado && 'app-com-mapa', noInicio && 'app-inicio']
+          .filter(Boolean)
+          .join(' ')}
+      >
         <header className="cabecalho">
           <div className="cabecalho-inicio">
             {!larga && (
@@ -321,7 +327,13 @@ export function Principal({
                     {meus.erro}
                   </p>
                 )}
-                {!temConversa && !semPosicao && <Inicio aoEscolher={enviar} />}
+                {!temConversa && !semPosicao && (
+                  <Inicio
+                    aoEnviar={(texto) => {
+                      enviar(texto);
+                    }}
+                  />
+                )}
                 {(temConversa || semPosicao) && (
                   <Conversa
                     falas={conversa.falas}
@@ -355,21 +367,23 @@ export function Principal({
           )}
         </div>
 
-        <footer className="rodape">
-          <div className="coluna">
-            <CampoDeMensagem
-              aoEnviar={(texto) => {
-                enviar(texto);
-              }}
-              desativado={conversa.esperando || conversa.abrindo}
-              {...(semPosicao
-                ? { placeholder: 'Um lugar conhecido', rotulo: 'Lugar de saída' }
-                : temConversa
-                  ? { placeholder: 'Responda ou peça outra coisa' }
-                  : { placeholder: 'Ex.: um lugar tranquilo pra tomar tereré com os amigos' })}
-            />
-          </div>
-        </footer>
+        {!noInicio && (
+          <footer className="rodape">
+            <div className="coluna">
+              <CampoDeMensagem
+                aoEnviar={(texto) => {
+                  enviar(texto);
+                }}
+                desativado={conversa.esperando || conversa.abrindo}
+                {...(semPosicao
+                  ? { placeholder: 'Um lugar conhecido', rotulo: 'Lugar de saída' }
+                  : temConversa
+                    ? { placeholder: 'Responda ou peça outra coisa' }
+                    : { placeholder: 'Ex.: um lugar tranquilo pra tomar tereré com os amigos' })}
+              />
+            </div>
+          </footer>
+        )}
 
         {opcoesAbertas && <Opcoes api={api} aoFechar={fecharOpcoes} aoSair={aoSair} />}
         {meusAbertos && <MeusLugares meus={meus} aoFechar={fecharMeus} />}

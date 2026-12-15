@@ -174,6 +174,20 @@ describe('placar, link e página', () => {
     expect(html).toContain('1 voto<');
     expect(html).toContain('Mudar para esta');
     expect(html).toContain('Algo &lt;deu&gt; errado');
+    // A barra de cada opção e quem está na frente.
+    expect(html).toContain('aria-label="67% dos votos"><span class="l67">');
+    expect(html).toContain('aria-label="33% dos votos"><span class="l33">');
+    expect(html.match(/Na frente/g)).toHaveLength(1);
+    expect(html).not.toContain('Voto na urna!');
+    const empate = paginaDaVotacao({
+      votacao: VOTACAO,
+      agora: new Date(VOTACAO.criadaEm),
+      meuVoto: 0,
+      placar: [1, 1],
+      acabouDeVotar: true,
+    });
+    expect(empate.match(/Empate/g)).toHaveLength(2);
+    expect(empate).toContain('Voto na urna!');
     expect(html.match(/class="endereco"/g)).toHaveLength(1);
   });
 });

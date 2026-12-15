@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ErroDaApi, SemConexao } from '../src/api.js';
 import { App } from '../src/App.js';
 import { ErroDeLogin } from '../src/autenticacao.js';
 import { Login, regrasDaSenha } from '../src/componentes/Login.js';
 import { primeiraFrase } from '../src/componentes/CartaoDeLugar.js';
+import { resumoDaChuva, tempoDaHora } from '../src/componentes/Clima.js';
 import { linkSeguro } from '../src/componentes/Creditos.js';
+import { EXEMPLOS, Inicio, periodoDe } from '../src/componentes/Inicio.js';
 import { Principal } from '../src/componentes/Principal.js';
 import type { Geocodificar } from '../src/geocodificacao.js';
 import { CHAVE_DO_LOCAL } from '../src/localizacao.js';
@@ -48,6 +50,21 @@ function telaLarga(larga: boolean) {
 function abrirMudar() {
   const [pilula] = screen.getAllByRole('button', { name: /Mudar/ });
   if (pilula) fireEvent.click(pilula);
+}
+
+/** No início, a categoria escreve a frase no pedido, e o "Bora" manda (design novo). */
+function pedirCategoria(nome: string) {
+  fireEvent.click(screen.getByRole('button', { name: nome }));
+  fireEvent.click(screen.getByRole('button', { name: 'Bora' }));
+}
+
+/** Escreve e manda: pelo "Bora" no início, pelo "Enviar" na conversa. */
+function mandar(texto: string) {
+  fireEvent.change(screen.getByLabelText('Sua mensagem'), { target: { value: texto } });
+  fireEvent.click(
+    screen.queryByRole('button', { name: 'Bora' }) ??
+      screen.getByRole('button', { name: 'Enviar' }),
+  );
 }
 
 function abrir(
@@ -162,7 +179,7 @@ describe('login', () => {
     fireEvent.change(await screen.findByLabelText('E-mail'), { target: { value: 'a@b.c' } });
     fireEvent.change(screen.getByLabelText('Senha'), { target: { value: 'x' } });
     fireEvent.click(screen.getByRole('button', { name: 'Entrar' }));
-    await screen.findByRole('heading', { name: 'O que você quer fazer?' });
+    await screen.findByRole('heading', { name: 'O que você quer fazer hoje?' });
   });
 });
 
@@ -170,10 +187,9 @@ describe('chat', () => {
   it('pergunta, recebe a resposta e desenha lugares, compras e créditos', async () => {
     const { api } = abrir(apiFalsa([PERGUNTA, RESULTADO]));
     expect(screen.getAllByText('sua localização atual').length).toBeGreaterThan(0);
-    fireEvent.click(screen.getByRole('button', { name: 'Ar livre' }));
+    pedirCategoria('Ar livre');
     expect(api.iniciarTarefa).toHaveBeenCalledWith({
       mensagem: 'Quero um rolê ao ar livre',
-      texto: 'Ar livre',
       posicao: VOCE,
     });
     screen.getByText('Montando seu rolê');
@@ -195,13 +211,24 @@ describe('chat', () => {
     ).toBe('true');
 
     const parque = screen.getByRole('article', { name: '1. Parque das Nações Indígenas' });
-    within(parque).getByText('Parque · 650 m em linha reta');
+    // Menos informação no cartão: a distância sem "em linha reta" (fica na dica) e sem o horário.
+    within(parque).getByText('a 650 m');
+    expect(within(parque).queryByText(/linha reta/)).toBeNull();
+    expect(within(parque).queryByText(/Confirme o horário/)).toBeNull();
     within(parque).getByText('comprado · 0,03');
     within(parque).getByText('Shows na concha acústica.');
     within(parque).getByText('Ler o artigo na Wikipedia');
-    within(parque).getByText('Pôr do sol');
-    within(parque).getByText('1,2 mm');
-    within(parque).getByText('Fonte do lugar: Overture Maps (meta)');
+    // Sem pôr do sol nem lua; as horas ficam fechadas em "Ver hora a hora".
+    expect(within(parque).queryByText('Pôr do sol')).toBeNull();
+    within(parque).getByText('Ver hora a hora');
+    // A chuva vem numa frase e no ícone da hora; os milímetros ficam para leitores de tela.
+    within(parque).getByText('Chuva prevista às 19h');
+    within(parque).getByText('chuva, 1,2 mm');
+    expect(within(parque).queryByText('1,2 mm')).toBeNull();
+    expect(within(parque).queryByText(/Fonte do lugar/)).toBeNull();
+    // O aviso do horário e a fonte de cada lugar aparecem uma vez só, no fim da resposta.
+    expect(screen.getAllByText('Confirme o horário no lugar antes de ir')).toHaveLength(1);
+    screen.getByText(/^Fonte de cada lugar no Overture: /);
     const morada = screen.getByRole('article', { name: '2. Morada dos Baís' });
     within(morada).getByText('Coberto');
     within(morada).getByText('Existe desde');
@@ -224,6 +251,9 @@ describe('chat', () => {
 
     screen.getByText('O clima não respondeu agora.');
     screen.getByText('Considerei: a pé · agora. Se for diferente, é só dizer.');
+    // As compras ficam fechadas, num resumo com o total; abrir mostra o BaseScan.
+    const compras = screen.getByText('Informações compradas').closest('details');
+    expect(compras?.open).toBe(false);
     screen.getByText('Ver o pagamento no BaseScan');
     screen.getByText('Aguardando a confirmação do pagamento.');
     screen.getByText('Não foi cobrada: o valor voltou para o teto.');
@@ -261,8 +291,7 @@ describe('chat', () => {
   it('no computador, o mapa fica ao lado', async () => {
     telaLarga(true);
     abrir(apiFalsa([RESULTADO]));
-    fireEvent.change(screen.getByLabelText('Sua mensagem'), { target: { value: 'parque' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Enviar' }));
+    mandar('parque');
     await screen.findByText('Separei 3 lugares perto de você.');
     expect(await screen.findByRole('region', { name: 'Mapa dos lugares' })).toBeDefined();
     expect(screen.queryByRole('group', { name: 'Ver como' })).toBeNull();
@@ -281,13 +310,12 @@ describe('chat', () => {
         }),
       ]),
     );
-    fireEvent.change(screen.getByLabelText('Sua mensagem'), { target: { value: 'agora mesmo' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Enviar' }));
+    mandar('agora mesmo');
     await screen.findByText('O céu segue firme.');
     screen.getByText('Usei a previsão da resposta anterior, consultada às 9h05.');
     screen.getByText('Usei o Guia de Parque da resposta anterior, consultado às 9h.');
     screen.getByText('Usei a Ficha da resposta anterior, consultada às 9h.');
-    expect(screen.queryByText('Informações compradas neste pedido')).toBeNull();
+    expect(screen.queryByText('Informações compradas')).toBeNull();
     expect(screen.queryByText('Pôr do sol')).toBeNull();
   });
 
@@ -303,7 +331,7 @@ describe('chat', () => {
         },
       ]),
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Ar livre' }));
+    pedirCategoria('Ar livre');
     const pergunta = await screen.findByText('Quer algo mais calmo ou mais animado?');
     screen.getByText('Separei 3 lugares perto de você.');
     const cartao = screen.getByRole('article', { name: '1. Parque das Nações Indígenas' });
@@ -322,8 +350,7 @@ describe('chat', () => {
         }),
       ]),
     );
-    fireEvent.change(screen.getByLabelText('Sua mensagem'), { target: { value: 'parque' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Enviar' }));
+    mandar('parque');
     const negrito = await screen.findByText('Praça do Pequena Flor');
     expect(negrito.tagName).toBe('STRONG');
     expect(screen.getByText('você').tagName).toBe('STRONG');
@@ -348,7 +375,7 @@ describe('chat', () => {
     const api = apiFalsa([RESULTADO]);
     api.iniciarTarefa.mockRejectedValueOnce(new SemConexao());
     abrir(api);
-    fireEvent.click(screen.getByRole('button', { name: 'Rolê de graça' }));
+    mandar('Rolê de graça');
     fireEvent.click(await screen.findByRole('button', { name: 'Tentar de novo' }));
     await screen.findByText('Separei 3 lugares perto de você.');
     expect(api.iniciarTarefa).toHaveBeenLastCalledWith({
@@ -361,7 +388,7 @@ describe('chat', () => {
 
   it('mostra a falha da tarefa', async () => {
     abrir(apiFalsa([{ motivo: 'O pedido não terminou a tempo.' }]));
-    fireEvent.click(screen.getByRole('button', { name: 'Noite' }));
+    pedirCategoria('Noite');
     expect((await screen.findByRole('alert')).textContent).toBe('O pedido não terminou a tempo.');
   });
 });
@@ -469,7 +496,11 @@ describe('localização', () => {
     expect(geocodificar).toHaveBeenCalledWith(SAO_PAULO);
     // O chat continua aberto e a posição vai junto: o agente responde fora da cobertura.
     fireEvent.click(screen.getByRole('button', { name: /Me surpreenda/ }));
-    expect(api.iniciarTarefa).toHaveBeenCalledWith(expect.objectContaining({ posicao: SAO_PAULO }));
+    await waitFor(() => {
+      expect(api.iniciarTarefa).toHaveBeenCalledWith(
+        expect.objectContaining({ posicao: SAO_PAULO }),
+      );
+    });
     await screen.findByText('Ainda não cubro aí.');
   });
 
@@ -536,8 +567,7 @@ describe('localização', () => {
 describe('Meus lugares (M6)', () => {
   async function pedirLugares(api: ReturnType<typeof apiFalsa>) {
     const { aoSair } = abrir(api);
-    fireEvent.change(screen.getByLabelText('Sua mensagem'), { target: { value: 'parque' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Enviar' }));
+    mandar('parque');
     await screen.findByText('Separei 3 lugares perto de você.');
     return { aoSair, morada: screen.getByRole('article', { name: '2. Morada dos Baís' }) };
   }
@@ -619,30 +649,23 @@ describe('Meus lugares (M6)', () => {
 describe('Quero ir e Já fui (M10)', () => {
   async function salvarMorada(api: ReturnType<typeof apiFalsa>) {
     abrir(api);
-    fireEvent.change(screen.getByLabelText('Sua mensagem'), { target: { value: 'parque' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Enviar' }));
+    mandar('parque');
     await screen.findByText('Separei 3 lugares perto de você.');
     const morada = screen.getByRole('article', { name: '2. Morada dos Baís' });
     fireEvent.click(await within(morada).findByRole('button', { name: 'Salvar Morada dos Baís' }));
-    return within(morada).findByRole('group', { name: 'Você já foi a Morada dos Baís?' });
+    await within(morada).findByRole('button', { name: 'Morada dos Baís está em Meus lugares' });
+    return morada;
   }
 
-  it('o cartão salvo começa em Quero ir e troca para Já fui', async () => {
+  it('salvar põe o lugar em Quero ir, sem botões a mais no cartão', async () => {
     const api = apiFalsa([RESULTADO]);
-    const grupo = await salvarMorada(api);
-    const queroIr = within(grupo).getByRole('button', { name: 'Quero ir' });
-    expect(queroIr.getAttribute('aria-pressed')).toBe('true');
-    // Tocar no estado que já está marcado não chama a api.
-    fireEvent.click(queroIr);
-    expect(api.salvarLugar).toHaveBeenCalledTimes(1);
-
-    fireEvent.click(within(grupo).getByRole('button', { name: 'Já fui' }));
-    await waitFor(() => {
-      expect(
-        within(grupo).getByRole('button', { name: 'Já fui' }).getAttribute('aria-pressed'),
-      ).toBe('true');
-    });
-    expect(api.salvarLugar).toHaveBeenLastCalledWith('b', 'ja_fui');
+    const morada = await salvarMorada(api);
+    expect(api.salvarLugar).toHaveBeenCalledWith('b');
+    expect(within(morada).queryByRole('group', { name: /Você já foi/ })).toBeNull();
+    expect(within(morada).queryByRole('button', { name: 'Já fui' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Meus lugares' }));
+    const tela = screen.getByRole('dialog', { name: 'Meus lugares' });
+    await within(tela).findByRole('tab', { name: 'Quero ir (1)' });
   });
 
   it('Meus lugares separa em abas, com a contagem, e move entre elas', async () => {
@@ -658,6 +681,7 @@ describe('Quero ir e Já fui (M10)', () => {
       within(tela).getByRole('button', { name: 'Marcar Morada dos Baís como Já fui' }),
     );
     await within(tela).findByRole('tab', { name: 'Já fui (1)' });
+    expect(api.salvarLugar).toHaveBeenLastCalledWith('b', 'ja_fui');
     within(tela).getByText(/Nada em Quero ir/);
 
     fireEvent.click(within(tela).getByRole('tab', { name: 'Já fui (1)' }));
@@ -671,13 +695,17 @@ describe('Quero ir e Já fui (M10)', () => {
 
   it('avisa quando não consegue trocar o estado', async () => {
     const api = apiFalsa([RESULTADO]);
-    const grupo = await salvarMorada(api);
+    await salvarMorada(api);
     api.salvarLugar.mockRejectedValueOnce(new SemConexao());
-    fireEvent.click(within(grupo).getByRole('button', { name: 'Já fui' }));
-    expect((await screen.findByRole('alert')).textContent).toMatch(/Não consegui mudar agora/);
-    expect(
-      within(grupo).getByRole('button', { name: 'Quero ir' }).getAttribute('aria-pressed'),
-    ).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: 'Meus lugares' }));
+    const tela = screen.getByRole('dialog', { name: 'Meus lugares' });
+    fireEvent.click(
+      await within(tela).findByRole('button', { name: 'Marcar Morada dos Baís como Já fui' }),
+    );
+    expect((await within(tela).findByRole('alert')).textContent).toMatch(
+      /Não consegui mudar agora/,
+    );
+    within(tela).getByRole('tab', { name: 'Quero ir (1)' });
   });
 });
 
@@ -696,8 +724,7 @@ describe('Votação do rolê (M9)', () => {
 
   async function pedirLugares(api: ReturnType<typeof apiFalsa>) {
     abrir(api);
-    fireEvent.change(screen.getByLabelText('Sua mensagem'), { target: { value: 'parque' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Enviar' }));
+    mandar('parque');
     await screen.findByText('Separei 3 lugares perto de você.');
   }
 
@@ -707,7 +734,9 @@ describe('Votação do rolê (M9)', () => {
     try {
       const api = apiFalsa([RESULTADO]);
       await pedirLugares(api);
-      screen.getByText(/O link vale 24 horas/);
+      const cedula = screen.getByRole('region', { name: 'Votação do rolê' });
+      within(cedula).getByText('Não sabe qual escolher?');
+      within(cedula).getByText('O grupo vota pelo link, sem conta. Vale 24 horas.');
       fireEvent.click(screen.getByRole('button', { name: 'Pôr em votação' }));
 
       const status = await screen.findByText(/Link copiado/);
@@ -774,8 +803,7 @@ describe('Votação do rolê (M9)', () => {
 
   it('uma resposta sem lugares não tem o botão', async () => {
     abrir(apiFalsa([respostaVazia({ texto: 'Não achei nada por perto.' })]));
-    fireEvent.change(screen.getByLabelText('Sua mensagem'), { target: { value: 'parque' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Enviar' }));
+    mandar('parque');
     await screen.findByText('Não achei nada por perto.');
     expect(screen.queryByRole('button', { name: 'Pôr em votação' })).toBeNull();
   });
@@ -788,9 +816,9 @@ describe('Minhas conversas (M8)', () => {
     const lista = screen.getByRole('navigation', { name: 'Minhas conversas' });
     await within(lista).findByText(/Suas conversas aparecem aqui/);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Ar livre' }));
+    pedirCategoria('Ar livre');
     await screen.findByText('Separei 3 lugares perto de você.');
-    const item = await within(lista).findByRole('button', { name: 'Ar livre' });
+    const item = await within(lista).findByRole('button', { name: 'Quero um rolê ao ar livre' });
     expect(item.getAttribute('aria-current')).toBe('page');
     within(lista).getByText('Hoje');
     expect(window.location.search).toBe('?conversa=conversa-1');
@@ -801,7 +829,7 @@ describe('Minhas conversas (M8)', () => {
     expect(window.location.search).toBe('');
 
     // De volta à conversa pela lista: as falas vêm da api, e o próximo pedido continua nela.
-    fireEvent.click(within(lista).getByRole('button', { name: 'Ar livre' }));
+    fireEvent.click(within(lista).getByRole('button', { name: 'Quero um rolê ao ar livre' }));
     await screen.findByText('Separei 3 lugares perto de você.');
     expect(api.lerConversa).toHaveBeenCalledWith('conversa-1');
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'E à noite?' } });
@@ -816,18 +844,22 @@ describe('Minhas conversas (M8)', () => {
   it('apaga com confirmação; a conversa aberta apagada volta ao início', async () => {
     telaLarga(true);
     const { api } = abrir(apiFalsa([RESULTADO]));
-    fireEvent.click(screen.getByRole('button', { name: 'Ar livre' }));
+    pedirCategoria('Ar livre');
     await screen.findByText('Separei 3 lugares perto de você.');
     const lista = screen.getByRole('navigation', { name: 'Minhas conversas' });
 
     fireEvent.click(
-      await within(lista).findByRole('button', { name: 'Apagar a conversa “Ar livre”' }),
+      await within(lista).findByRole('button', {
+        name: 'Apagar a conversa “Quero um rolê ao ar livre”',
+      }),
     );
-    within(lista).getByText('Apagar “Ar livre”?');
+    within(lista).getByText('Apagar “Quero um rolê ao ar livre”?');
     fireEvent.click(within(lista).getByRole('button', { name: 'Cancelar' }));
     expect(api.apagarConversa).not.toHaveBeenCalled();
 
-    fireEvent.click(within(lista).getByRole('button', { name: 'Apagar a conversa “Ar livre”' }));
+    fireEvent.click(
+      within(lista).getByRole('button', { name: 'Apagar a conversa “Quero um rolê ao ar livre”' }),
+    );
     fireEvent.click(within(lista).getByRole('button', { name: 'Apagar' }));
     await within(lista).findByText(/Suas conversas aparecem aqui/);
     expect(api.apagarConversa).toHaveBeenCalledWith('conversa-1');
@@ -839,14 +871,16 @@ describe('Minhas conversas (M8)', () => {
     const api = apiFalsa([RESULTADO]);
     api.apagarConversa.mockRejectedValueOnce(new SemConexao());
     abrir(api);
-    fireEvent.click(screen.getByRole('button', { name: 'Ar livre' }));
+    pedirCategoria('Ar livre');
     const lista = screen.getByRole('navigation', { name: 'Minhas conversas' });
     fireEvent.click(
-      await within(lista).findByRole('button', { name: 'Apagar a conversa “Ar livre”' }),
+      await within(lista).findByRole('button', {
+        name: 'Apagar a conversa “Quero um rolê ao ar livre”',
+      }),
     );
     fireEvent.click(within(lista).getByRole('button', { name: 'Apagar' }));
     await within(lista).findByText(/Não consegui apagar a conversa agora/);
-    within(lista).getByText('Apagar “Ar livre”?');
+    within(lista).getByText('Apagar “Quero um rolê ao ar livre”?');
   });
 
   it('no celular, a lista abre numa gaveta pelo cabeçalho', async () => {
@@ -854,7 +888,7 @@ describe('Minhas conversas (M8)', () => {
     const api = apiFalsa([RESULTADO]);
     abrir(api);
     expect(screen.queryByRole('navigation', { name: 'Minhas conversas' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Noite' }));
+    pedirCategoria('Noite');
     await screen.findByText('Separei 3 lugares perto de você.');
 
     fireEvent.click(screen.getByRole('button', { name: 'Minhas conversas' }));
@@ -865,7 +899,9 @@ describe('Minhas conversas (M8)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Minhas conversas' }));
     fireEvent.click(
-      await within(screen.getByRole('dialog')).findByRole('button', { name: 'Noite' }),
+      await within(screen.getByRole('dialog')).findByRole('button', {
+        name: 'Quero um rolê à noite',
+      }),
     );
     expect(screen.queryByRole('dialog')).toBeNull();
     await screen.findByText('Separei 3 lugares perto de você.');
@@ -892,6 +928,138 @@ describe('Minhas conversas (M8)', () => {
     await screen.findByText('Esta conversa não existe mais.');
     expect(window.location.search).toBe('');
     screen.getByRole('button', { name: 'Ar livre' });
+  });
+});
+
+describe('início (design novo)', () => {
+  it('a categoria escreve a frase, os ajustes completam e o Bora manda', () => {
+    const aoEnviar = vi.fn();
+    render(<Inicio aoEnviar={aoEnviar} agora={new Date(2026, 11, 14, 15)} />);
+    screen.getByText('Boa tarde!');
+    const campo = screen.getByLabelText<HTMLInputElement>('Sua mensagem');
+    expect(campo.placeholder).toBe(`Ex.: ${EXEMPLOS.tarde[0] ?? ''}`);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Bora' }).disabled).toBe(true);
+    expect(screen.queryByRole('group', { name: 'Com quem?' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Comer' }));
+    expect(campo.value).toBe('Quero comer alguma coisa');
+    expect(screen.getByRole('button', { name: 'Comer' }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(
+      within(screen.getByRole('group', { name: 'Com quem?' })).getByRole('button', {
+        name: 'Com amigos',
+      }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'À noite' }));
+    expect(campo.value).toBe('Quero comer alguma coisa, com amigos, à noite');
+    // Tocar de novo tira o ajuste.
+    fireEvent.click(screen.getByRole('button', { name: 'À noite' }));
+    expect(campo.value).toBe('Quero comer alguma coisa, com amigos');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Bora' }));
+    expect(aoEnviar).toHaveBeenCalledWith('Quero comer alguma coisa, com amigos');
+  });
+
+  it('tirar a categoria limpa a frase e os ajustes', () => {
+    render(<Inicio aoEnviar={vi.fn()} agora={new Date(2026, 11, 14, 9)} />);
+    screen.getByText('Bom dia!');
+    fireEvent.click(screen.getByRole('button', { name: 'Noite' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Só eu' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Noite' }));
+    expect(screen.getByLabelText<HTMLInputElement>('Sua mensagem').value).toBe('');
+    expect(screen.queryByRole('group', { name: 'Com quem?' })).toBeNull();
+  });
+
+  it('com o campo vazio, o exemplo troca de tempos em tempos', () => {
+    vi.useFakeTimers();
+    try {
+      render(<Inicio aoEnviar={vi.fn()} agora={new Date(2026, 11, 14, 22)} />);
+      screen.getByText('Boa noite!');
+      const campo = screen.getByLabelText<HTMLInputElement>('Sua mensagem');
+      expect(campo.placeholder).toBe(`Ex.: ${EXEMPLOS.noite[0] ?? ''}`);
+      act(() => {
+        vi.advanceTimersByTime(3200);
+      });
+      expect(campo.placeholder).toBe(`Ex.: ${EXEMPLOS.noite[1] ?? ''}`);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('o dado gira e, quando para, manda o Me surpreenda', () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    try {
+      const aoEnviar = vi.fn();
+      render(<Inicio aoEnviar={aoEnviar} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Me surpreenda' }));
+      const dado = screen.getByRole('button', { name: 'Jogando o dado…' });
+      // Outro toque enquanto gira não joga de novo.
+      fireEvent.click(dado);
+      expect(aoEnviar).not.toHaveBeenCalled();
+      act(() => {
+        vi.advanceTimersByTime(1000);
+      });
+      expect(aoEnviar).toHaveBeenCalledTimes(1);
+      expect(aoEnviar).toHaveBeenCalledWith('Me surpreenda');
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('com menos movimento, o Me surpreenda sai direto', () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    try {
+      const aoEnviar = vi.fn();
+      render(<Inicio aoEnviar={aoEnviar} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Me surpreenda' }));
+      expect(aoEnviar).toHaveBeenCalledWith('Me surpreenda');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('o período do dia segue a hora', () => {
+    expect([3, 5, 11, 12, 17, 18, 23].map(periodoDe)).toEqual([
+      'noite',
+      'manha',
+      'manha',
+      'tarde',
+      'tarde',
+      'noite',
+      'noite',
+    ]);
+  });
+});
+
+describe('clima', () => {
+  const h = (hora: string, extra: object = {}) => ({ hora: `2026-12-14T${hora}:00:00Z`, ...extra });
+
+  it('o ícone da hora vem do símbolo, e a chuva prevista manda nele', () => {
+    expect(tempoDaHora(h('12', { simbolo: 'clearsky_day' }))).toBe('sol');
+    expect(tempoDaHora(h('02', { simbolo: 'fair_night' }))).toBe('lua');
+    expect(tempoDaHora(h('12', { simbolo: 'partlycloudy_day' }))).toBe('sol-e-nuvem');
+    expect(tempoDaHora(h('02', { simbolo: 'partlycloudy_night' }))).toBe('lua-e-nuvem');
+    expect(tempoDaHora(h('12', { simbolo: 'cloudy' }))).toBe('nuvem');
+    expect(tempoDaHora(h('12', { simbolo: 'fog' }))).toBe('neblina');
+    expect(tempoDaHora(h('12', { simbolo: 'lightrainshowers_day' }))).toBe('chuva');
+    expect(tempoDaHora(h('12', { simbolo: 'rainandthunder' }))).toBe('trovoada');
+    expect(tempoDaHora(h('12', { simbolo: 'cloudy', chuvaMm: 0.4 }))).toBe('chuva');
+    expect(tempoDaHora(h('12', { chuvaMm: 0 }))).toBeUndefined();
+  });
+
+  it('resume a chuva numa frase', () => {
+    expect(resumoDaChuva([h('16', { chuvaMm: 0 }), h('17')])).toBe('Sem chuva prevista');
+    expect(resumoDaChuva([h('16', { chuvaMm: 0 }), h('17', { chuvaMm: 2 })])).toBe(
+      'Chuva prevista às 13h',
+    );
+    expect(
+      resumoDaChuva([
+        h('16', { simbolo: 'rainandthunder' }),
+        h('17', { chuvaMm: 0 }),
+        h('18', { chuvaMm: 1 }),
+      ]),
+    ).toBe('Chuva prevista entre 12h e 14h');
   });
 });
 

@@ -70,29 +70,30 @@ export function PorEmVotacao({ criar }: { criar: CriarVotacao }) {
   }
 
   return (
-    <div className="votacao">
+    <section className="votacao" aria-label="Votação do rolê">
+      <span className="votacao-urna" aria-hidden="true">
+        <IconeVotacao tamanho={22} />
+      </span>
+      <div className="votacao-texto">
+        <p className="votacao-titulo">Não sabe qual escolher?</p>
+        <p className="votacao-sub">O grupo vota pelo link, sem conta. Vale 24 horas.</p>
+      </div>
       <button
         type="button"
-        className="botao-secundario botao-votacao"
+        className="botao botao-votacao"
         disabled={estado.tipo === 'criando'}
         onClick={() => {
           void aoTocar();
         }}
       >
-        <IconeVotacao tamanho={18} />
         {estado.tipo === 'criando'
           ? 'Criando a votação…'
           : estado.tipo === 'pronto'
             ? 'Compartilhar de novo'
             : 'Pôr em votação'}
       </button>
-      {estado.tipo === 'parado' && (
-        <p className="suave pequeno">
-          Manda as opções para o grupo votar, sem precisar de conta. O link vale 24 horas.
-        </p>
-      )}
       {estado.tipo === 'pronto' && (
-        <p className="suave pequeno" role="status">
+        <p className="votacao-status" role="status">
           {estado.copiado ? 'Link copiado. ' : 'Link da votação: '}
           <a href={estado.url} target="_blank" rel="noopener noreferrer">
             {estado.url}
@@ -100,10 +101,10 @@ export function PorEmVotacao({ criar }: { criar: CriarVotacao }) {
         </p>
       )}
       {estado.tipo === 'erro' && (
-        <p className="erro-do-pedido" role="alert">
+        <p className="erro-do-pedido votacao-status" role="alert">
           {estado.mensagem}
         </p>
       )}
-    </div>
+    </section>
   );
 }

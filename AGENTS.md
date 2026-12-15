@@ -290,7 +290,8 @@ O que foi descoberto num passo e precisa ser feito em outro. Ao concluir um item
 
 | Onde | Pendência | Descoberta em |
 | --- | --- | --- |
-| Ana, design | Ajustar o design ao M10: no cartão salvo, os botões "Quero ir" e "Já fui" lado a lado, ao lado do "Salvo" (o marcado em verde claro); em "Meus lugares", as abas "Quero ir (n)" e "Já fui (n)", o botão "Já fui" ou "Quero ir de novo" em cada lugar e os textos de aba vazia ("Nada em Quero ir. …" e "Nada em Já fui. …"); a linha "Considerei" com "1 da sua lista Quero ir". | M10 |
+| Ana, design | Levar o visual novo do "Chat inicial · computador" às outras telas do artefato. O código estendeu o estilo por conta própria: as cores e as fontes em tudo; o cabeçalho branco com a marca nova e a pílula de localização (pino, duas linhas e "Mudar"); a barra lateral branca, com a conversa aberta em laranja claro; o botão principal em laranja com texto escuro (Entrar, Bora, enviar); as opções escolhidas em tinta escura; o número e a gota do lugar selecionado em laranja; o login com o brilho do início; e as animações (falas e cartões que sobem, diálogos que entram, gaveta que desliza, "Montando seu rolê" com brilho no passo atual). No celular, a tela inicial é a mesma do computador, em coluna. Saíram os atalhos "Lugares perto de mim", "Rolê de graça", "Ver o pôr do sol" e "Tá chovendo, e agora?": viraram exemplos no campo do pedido. Depois da revisão da Ana: o Clima e céu ganhou uma frase só sobre a chuva ("Chuva prevista entre 16h e 18h" ou "Sem chuva prevista"), ícones em cada hora (sol, nuvem, chuva, trovoada, neblina, pelo símbolo da MET Norway), sem os milímetros na tela (ficam para leitores de tela); na segunda revisão, saíram do cartão o pôr do sol e a lua, e as horas ficam fechadas em "Ver hora a hora"; as fontes e os créditos numa linha só, menor; as compras num resumo fechado com uma moeda ("Informações compradas 0,03 de 0,05"), que abre a lista com o BaseScan; e o cartão salvo sem os botões "Quero ir" e "Já fui", que ficam só em Meus lugares. Na segunda revisão (menos informação): a distância só como "a 650 m" (o "em linha reta" vai para a dica); "Confirme o horário" e a fonte de cada lugar saem do cartão e ficam uma vez, numa linha no fim da resposta; "Pôr em votação" e as compras lado a lado, e a explicação da votação vai para a dica do botão; as opções da pergunta todas iguais (sem a primeira em laranja) e sem "Ou escreva do seu jeito aí embaixo."; sai o azul: a fala da pessoa em laranja claro com texto escuro, a chuva (pergunta, selo "Coberto" com guarda-chuva e previsão) em lilás, e os avisos em branco com o ícone laranja; a barra lateral do computador vai até o fim da tela. Para cada bloco ter cara própria: a pergunta vem com um ícone de fala (ou de chuva) e as opções têm o formato e a cor da fala da pessoa ("toque para responder"); o "Pôr em votação" virou uma cédula picotada em laranja, com a urna, "Não sabe qual escolher?", "O grupo vota pelo link, sem conta. Vale 24 horas." e o botão laranja; as compras seguem como a pílula discreta com a moeda. A página pública da votação (`GET /v/{id}`) virou a "urna do rolê": as opções são cédulas com um botão redondo "Votar" e a linha picotada, uma urna com a cédula pairando no topo, o relógio do tempo restante numa pílula, e, logo depois do voto (`?votou=1`), "Voto na urna!" com a cédula caindo e confete; a escolhida ganha o carimbo "Seu voto", as barras crescem e a opção com mais votos ganha "Na frente" (ou "Empate") com uma coroa; as páginas de aviso mostram a urna fechada. Tudo em CSS, sem JavaScript, com a mesma CSP. | M12 |
+| Ana, design | Ajustar o design ao M10 (o cartão não tem os botões "Quero ir" e "Já fui": saíram no M12, para o cartão ficar mais limpo); em "Meus lugares", as abas "Quero ir (n)" e "Já fui (n)", o botão "Já fui" ou "Quero ir de novo" em cada lugar e os textos de aba vazia ("Nada em Quero ir. …" e "Nada em Já fui. …"); a linha "Considerei" com "1 da sua lista Quero ir". | M10 |
 | P11 | Depois do deploy do M10: salvar um lugar (fica em Quero ir), marcar outro como Já fui e conferir as abas em outro aparelho; pedir um rolê que combine com o Quero ir (ele vem primeiro, com "você salvou para ir" e a linha "Considerei" contando); pedir algo em que entre um Já fui (vem com o aviso, e não sozinho); e um "Me surpreenda" que não sorteie um Já fui. | M10 |
 | Ana, design | Ajustar o design ao M9: o botão "Pôr em votação" (ícone de urna) abaixo dos cartões, com a linha "Manda as opções para o grupo votar, sem precisar de conta. O link vale 24 horas."; depois de criar, "Link copiado." ou "Link da votação:" com o link e o botão "Compartilhar de novo". A página pública da votação (`GET /v/{id}`): "Bora decidir o rolê?", os cartões com "Votar" e "Ver no Maps", o placar com barras depois do voto ("Seu voto", "Mudar para esta"), o rodapé com a votação anônima e os créditos, e as páginas "Esta votação já terminou" e "Votação não encontrada". | M9 |
 | P11 | Depois do deploy do M9: pôr uma resposta em votação no celular (abre o compartilhamento) e no computador (copia o link); abrir o link em outro celular, sem conta, votar e trocar o voto; ver o placar no aparelho de quem criou; tentar criar a votação sem login (`401`). | M9 |
@@ -518,8 +519,9 @@ O `apps/web/public/config.json` com os valores da AWS fica só no computador da 
 | M7 · Recomendar antes de perguntar | feito | PR #21, no ar | — |
 | M8 · Minhas conversas | feito | PR #22, no ar | — |
 | M9 · Votação do rolê | feito | PR #23, no ar | — |
-| M10 · Quero ir e Já fui | feito, falta o PR | branch `feat/m10-quero-ir-ja-fui` | PR |
+| M10 · Quero ir e Já fui | feito | PR #24, no ar | — |
 | M11 · Respostas sem invenção e dados da cidade | planejado | — | começar quando a Ana pedir |
+| M12 · Visual novo | feito, no ar (deploy de 15/12/2026) | PR da branch `feat/web-novo-design` | merge do PR |
 
 ### M1 · Ajustes do prompt de compras
 
@@ -842,6 +844,37 @@ O `apps/web/public/config.json` com os valores da AWS fica só no computador da 
   nome sem mudar a partida e a correção de uma pergunta antes de recomendar; o arquivo novo da cidade sem o
   "Shopping Pantanal" nem as repetições; e, depois do deploy da Ana, a conversa do shopping recomenda já na
   primeira resposta, com as distâncias certas e sem afirmações sem fonte.
+
+### M12 · Visual novo
+
+- **Quem faz:** agente.
+- **Por quê:** a Ana refez o "Chat inicial · computador" no artefato de design (14/12/2026) e pediu o site no visual
+  novo, com as outras telas inferidas a partir dele, e com as animações e efeitos que fizerem sentido.
+- **O que foi feito:**
+  - cores (fundo quente `#FAF8F5`, tinta `#221B3A`, laranja `#FF5C34`) e fontes (Unbounded nos títulos, Onest no
+    texto), pelos pacotes do Fontsource, só com os caracteres latinos: o site não pede nada ao Google Fonts;
+  - a marca nova (mapa dobrado com a gota) e as ilustrações das categorias e do dado, com os degradês num só
+    `<svg>` (`Degrades`, em `apps/web/src/componentes/Icones.tsx`);
+  - tela inicial: saudação pela hora, "O que você quer fazer hoje?" com o risco animado, a caixa do pedido no meio da
+    tela com exemplos que trocam, o "Me surpreenda" com o dado que rola antes de mandar, as categorias que escrevem a
+    frase e os ajustes "Com quem?" e "Quando?". O rodapé com o campo aparece só depois do primeiro pedido;
+  - cartões mais limpos (pedido da Ana na revisão): o Clima e céu com a frase da chuva e ícones por hora (sem os
+    milímetros na tela), as fontes menores numa linha, as compras fechadas num resumo com a moeda (o BaseScan
+    continua lá dentro) e o "Quero ir" e "Já fui" só em Meus lugares;
+  - menos informação (segunda revisão da Ana): sem pôr do sol, lua, "em linha reta" e "Confirme o horário" em
+    cada cartão (o aviso do horário e a fonte dos lugares ficam uma vez, no fim da resposta); as horas do clima
+    fechadas em "Ver hora a hora"; sem o azul (fala da pessoa em laranja claro, chuva em lilás); opções da
+    pergunta no formato da fala da pessoa; a votação numa cédula picotada; a barra lateral do computador até o
+    fim da tela;
+  - a página pública da votação como "urna do rolê": cédulas, o voto caindo na urna com confete, o carimbo
+    "Seu voto", as barras animadas e a coroa de quem está na frente, só com CSS (a página continua sem
+    JavaScript e com a mesma CSP);
+  - o resto do site no mesmo estilo, com animações curtas; com "menos movimento" no aparelho, nada se mexe, e o
+    "Me surpreenda" sai direto, sem o dado;
+  - RF-06 e RF-07 atualizados.
+- **Regras do passo:** telas no código primeiro, pela exceção da 2.8; pendência de design para a Ana. Deploy: só a
+  Ana.
+- **Pronto quando:** testes verdes, capturas a 1280 px e a 390 px e a revisão da Ana.
 
 ## 8. Futuro
 

@@ -83,11 +83,12 @@ async function montar(opcoes: { limites?: { porDia: number; votantes: number } }
       requestContext: { domainName: dominio },
       body: JSON.stringify({ tarefaId }),
     }).then((r) => ({ ...r, json: JSON.parse(r.body) as Record<string, unknown> }));
-  const pagina = (id: string, cookie?: string) =>
+  const pagina = (id: string, cookie?: string, consulta?: Record<string, string>) =>
     chamar({
       routeKey: 'GET /v/{id}',
       pathParameters: { id },
       ...(cookie !== undefined && { cookies: [cookie] }),
+      ...(consulta !== undefined && { queryStringParameters: consulta }),
     });
   const votar = (id: string, opcao: string, cookie?: string, dominio = DOMINIO) =>
     chamar({
@@ -233,15 +234,19 @@ describe('a página pública da votação (M9)', () => {
 
     const voto = await votar('votacao-0001', '1');
     expect(voto.statusCode).toBe(303);
-    expect(voto.headers.location).toBe('/v/votacao-0001');
+    expect(voto.headers.location).toBe('/v/votacao-0001?votou=1');
     expect(voto.cookies?.[0]).toMatch(
       /^votante=aparelho-0+1; Path=\/v\/votacao-0001; Max-Age=86400; HttpOnly; SameSite=Lax; Secure$/,
     );
 
-    const depois = await pagina('votacao-0001', cookieDe(voto.cookies));
+    const depois = await pagina('votacao-0001', cookieDe(voto.cookies), { votou: '1' });
     expect(depois.body).toContain('Seu voto');
     expect(depois.body).toContain('1 pessoa votou');
-    expect(depois.body).toContain('<progress max="1" value="1">');
+    expect(depois.body).toContain('aria-label="100% dos votos"><span class="l100">');
+    // Logo depois do voto, a cédula cai na urna (só no `?votou=1`).
+    expect(depois.body).toContain('Voto na urna!');
+    const recarregada = await pagina('votacao-0001', cookieDe(voto.cookies));
+    expect(recarregada.body).not.toContain('Voto na urna!');
   });
 
   it('o mesmo aparelho troca o voto, sem contar duas vezes', async () => {

@@ -4,7 +4,7 @@ import { useContextoMeusLugares } from '../meusLugares.js';
 import type { Ficha, Foto, Guia, LugarDaResposta } from '../tipos.js';
 import { Clima } from './Clima.js';
 import { Creditos, linkSeguro } from './Creditos.js';
-import { IconeEstrela, IconeMapa, IconeRelogio } from './Icones.js';
+import { IconeEstrela, IconeGuardaChuva, IconeMapa, IconeMoeda } from './Icones.js';
 
 interface PropsDoCartao {
   lugar: LugarDaResposta;
@@ -51,6 +51,7 @@ function Cabecalho({ rotulo, preco, achou }: { rotulo: string; preco?: string; a
     <header className="comprado-cabecalho">
       <span className="rotulo">{rotulo}</span>
       <span className="comprado-preco">
+        <IconeMoeda tamanho={14} />
         {achou ? (rotulo === 'Ficha' ? 'comprada' : 'comprado') : 'pago, sem informação'}
         {preco !== undefined && ` · ${preco}`}
       </span>
@@ -171,42 +172,14 @@ function BotaoSalvar({ lugar }: { lugar: LugarDaResposta }) {
   );
 }
 
-/** Depois de salvo, o lugar fica em "Quero ir" ou "Já fui" (M10): os dois botões trocam. */
-function EstadoDoLugar({ lugar }: { lugar: LugarDaResposta }) {
-  const meus = useContextoMeusLugares();
-  const estado = meus?.estados.get(lugar.id);
-  if (!meus || estado === undefined) return null;
-  const ocupado = meus.ocupados.has(lugar.id);
-  return (
-    <div className="estado-do-lugar" role="group" aria-label={`Você já foi a ${lugar.nome}?`}>
-      {(
-        [
-          ['quero_ir', 'Quero ir'],
-          ['ja_fui', 'Já fui'],
-        ] as const
-      ).map(([valor, rotulo]) => (
-        <button
-          key={valor}
-          type="button"
-          aria-pressed={estado === valor}
-          disabled={ocupado}
-          onClick={() => {
-            if (estado !== valor) void meus.marcar(lugar.id, valor);
-          }}
-        >
-          {rotulo}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-/** "Ver no Maps", pelo Maps URLs do Google (M4), o "Salvar" (M6) e o Quero ir ou Já fui (M10). */
+/**
+ * "Ver no Maps", pelo Maps URLs do Google (M4), e o "Salvar" (M6). O "Quero ir" ou "Já fui" (M10)
+ * fica só em Meus lugares, para o cartão não encher de botões.
+ */
 export function LinksDoMaps({ lugar }: { lugar: LugarDaResposta }) {
   return (
     <div className="links-do-maps">
       <BotaoSalvar lugar={lugar} />
-      <EstadoDoLugar lugar={lugar} />
       <a
         className="botao-secundario botao-pequeno"
         href={verNoMaps(lugar)}
@@ -230,7 +203,6 @@ export function CartaoDeLugar({
   precos,
   chuva,
 }: PropsDoCartao) {
-  const fontes = lugar.fontes.map((f) => f.dataset).join(', ');
   const temCompra =
     lugar.ficha !== undefined || lugar.guia !== undefined || lugar.clima !== undefined;
   return (
@@ -251,23 +223,20 @@ export function CartaoDeLugar({
         <span className="cartao-titulo">
           <span className="cartao-nome">{lugar.nome}</span>
           <span className="cartao-info">
-            {lugar.nomeDoTipo} · {distancia(lugar.distanciaKm)} em linha reta
+            {lugar.nomeDoTipo} ·{' '}
+            <span title="Distância em linha reta">a {distancia(lugar.distanciaKm)}</span>
           </span>
         </span>
       </button>
       <div className="cartao-corpo">
         {lugar.endereco !== undefined && <p className="cartao-endereco">{lugar.endereco}</p>}
-        <LinksDoMaps lugar={lugar} />
-        <div className="selos">
-          <span className="selo selo-horario">
-            <IconeRelogio tamanho={13} espessura={2.4} />
-            Confirme o horário
+        {chuva && !lugar.arLivre && (
+          <span className="selo selo-coberto">
+            <IconeGuardaChuva tamanho={13} espessura={2.4} />
+            Coberto
           </span>
-          {chuva && !lugar.arLivre && <span className="selo selo-coberto">Coberto</span>}
-        </div>
-        <p className="fonte-do-lugar">
-          Fonte do lugar: Overture Maps{fontes !== '' && ` (${fontes})`}
-        </p>
+        )}
+        <LinksDoMaps lugar={lugar} />
       </div>
       {temCompra && (
         <div className="cartao-compras">
