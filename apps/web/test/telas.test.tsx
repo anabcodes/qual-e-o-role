@@ -25,6 +25,7 @@ import {
   VOCE,
 } from './ajuda.js';
 import { mapas } from './maplibre-falso.js';
+import type { Passo, Tarefa } from '../src/tipos.js';
 
 vi.mock('maplibre-gl', async () => (await import('./maplibre-falso.js')).maplibreFalso);
 
@@ -221,6 +222,47 @@ describe('login', () => {
 });
 
 describe('chat', () => {
+  it('mostra os passos do agente enquanto ele trabalha e some com a resposta (M17)', async () => {
+    const api = apiFalsa([RESULTADO]);
+    const real = api.lerTarefa.getMockImplementation();
+    if (!real) throw new Error('A api falsa precisa ler tarefas.');
+    const travas: (() => void)[] = [];
+    /** A consulta fica parada até o teste liberar, e então devolve a tarefa dada. */
+    const parada = (tarefa: () => Promise<Tarefa>) => () =>
+      new Promise<void>((liberar) => travas.push(liberar)).then(tarefa);
+    const emAndamento = (passos: Passo[]) => () =>
+      Promise.resolve<Tarefa>({ id: 'tarefa-1', estado: 'em_andamento', criadaEm: '', passos });
+    api.lerTarefa
+      .mockImplementationOnce(emAndamento([{ texto: 'Procurei lugares perto', estado: 'feito' }]))
+      .mockImplementationOnce(
+        parada(
+          emAndamento([
+            { texto: 'Procurei lugares perto', estado: 'feito' },
+            { texto: 'Não comprei o Guia do parque: passaria do teto', estado: 'bloqueado' },
+            { texto: 'Comprando o Clima e céu', estado: 'andamento' },
+          ]),
+        ),
+      )
+      .mockImplementationOnce(parada(() => real('tarefa-1')));
+    abrir(api);
+    pedirCategoria('Ar livre');
+
+    // Sem passo em andamento, uma linha diz que a resposta está sendo montada.
+    await screen.findByText('Montando a resposta');
+    screen.getByText('Procurei lugares perto');
+    expect(screen.queryByText('Procurando lugares e o que vale a pena saber deles')).toBeNull();
+
+    act(() => travas.shift()?.());
+    await screen.findByText('Comprando o Clima e céu');
+    screen.getByText('Não comprei o Guia do parque: passaria do teto');
+    expect(screen.queryByText('Montando a resposta')).toBeNull();
+
+    act(() => travas.shift()?.());
+    await screen.findByText('Separei 3 lugares perto de você.');
+    expect(screen.queryByText('Montando seu rolê')).toBeNull();
+    expect(screen.queryByText('Comprando o Clima e céu')).toBeNull();
+  });
+
   it('pergunta, recebe a resposta e desenha lugares, compras e créditos', async () => {
     const { api } = abrir(apiFalsa([PERGUNTA, RESULTADO]));
     expect(screen.getAllByText('sua localização atual').length).toBeGreaterThan(0);

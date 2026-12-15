@@ -338,6 +338,7 @@ export function Principal({
                   <Conversa
                     falas={conversa.falas}
                     esperando={conversa.esperando}
+                    passos={conversa.passos}
                     aoResponder={(texto) => {
                       enviar(texto);
                     }}

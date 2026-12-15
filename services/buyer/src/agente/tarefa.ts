@@ -1,5 +1,12 @@
 import { unidadesParaUsdc } from '@projeto/shared';
-import { Agent, type MessageData, type Model } from '@strands-agents/sdk';
+import {
+  AfterToolCallEvent,
+  Agent,
+  BeforeToolCallEvent,
+  type MessageData,
+  type Model,
+  type ToolResultBlock,
+} from '@strands-agents/sdk';
 import type { EstadoDaCompra, Extrato } from '../carteira/orcamento.js';
 import { periodoDe, type Posicao, type Resultado } from '../lugares/busca.js';
 import { type Cidade, cidadeQueCobre } from '../lugares/cidade.js';
@@ -14,6 +21,7 @@ import {
   Sessao,
 } from './ferramentas.js';
 import { type Comprada, consultadoEm } from './memoria.js';
+import { type Passo, passoAoChamar, passoAoTerminar, Progresso } from './progresso.js';
 import { MENSAGEM_FORA_DO_ESCOPO, promptDeSistema } from './prompt.js';
 
 /** Uma fala anterior da conversa, para o agente entender respostas como "a segunda opção". */
@@ -42,6 +50,8 @@ export interface DependenciasDoAgente extends DependenciasDasFerramentas {
   extrato: (tarefaId: string) => Promise<Extrato | undefined>;
   /** Recebe os tokens e as chamadas ao modelo de cada tarefa, para acompanhar o custo. */
   registrarUso?: (uso: UsoDoModelo) => void;
+  /** Grava os passos na tarefa enquanto ela roda, para a tela mostrar (M17). */
+  registrarPassos?: (tarefaId: string, passos: Passo[]) => Promise<void>;
 }
 
 /** Tokens e chamadas ao modelo numa tarefa. Não leva o texto da pessoa nem a posição. */
@@ -158,6 +168,44 @@ function textoFinal(mensagem: { content: readonly unknown[] } | undefined): stri
     .trim();
 }
 
+/** O que a ferramenta devolveu, lido do bloco de resultado (JSON ou texto com JSON). */
+function conteudoDoResultado(resultado: ToolResultBlock): unknown {
+  for (const bloco of resultado.content) {
+    if ('json' in bloco) return bloco.json;
+    if ('text' in bloco) {
+      try {
+        return JSON.parse(bloco.text) as unknown;
+      } catch {
+        return undefined;
+      }
+    }
+  }
+  return undefined;
+}
+
+/** O nome do lugar de uma compra, pelo id que o modelo mandou e o que a busca devolveu. */
+function lugarDaChamada(sessao: Sessao, entrada: unknown): string | undefined {
+  if (typeof entrada !== 'object' || entrada === null || !('lugarId' in entrada)) return undefined;
+  const { lugarId } = entrada;
+  return typeof lugarId === 'string' ? sessao.vistos.get(lugarId)?.nome : undefined;
+}
+
+/** Liga os passos do agente às chamadas de ferramentas (M17). */
+function acompanharPassos(agente: Agent, sessao: Sessao, progresso: Progresso): void {
+  agente.addHook(BeforeToolCallEvent, (evento) => {
+    const { name, toolUseId, input } = evento.toolUse;
+    const texto = passoAoChamar(name, lugarDaChamada(sessao, input));
+    if (texto !== undefined) progresso.iniciar(toolUseId, texto);
+  });
+  agente.addHook(AfterToolCallEvent, (evento) => {
+    const { name, toolUseId, input } = evento.toolUse;
+    progresso.terminar(
+      toolUseId,
+      passoAoTerminar(name, conteudoDoResultado(evento.result), lugarDaChamada(sessao, input)),
+    );
+  });
+}
+
 function usdc(unidades: number): string {
   return unidadesParaUsdc(BigInt(unidades));
 }
@@ -216,6 +264,11 @@ export async function executarTarefa(
     }),
     printer: false,
   });
+  const { registrarPassos } = dependencias;
+  const progresso =
+    registrarPassos &&
+    new Progresso((passos) => registrarPassos(pedido.tarefaId, passos), pedido.tarefaId);
+  if (progresso) acompanharPassos(agente, sessao, progresso);
 
   let texto: string;
   let foraDoEscopo = false;
@@ -267,6 +320,7 @@ export async function executarTarefa(
     texto = FALHA;
     sessao.avisos.add(FALHA);
   }
+  await progresso?.esperar();
 
   return montarResposta(
     sessao,

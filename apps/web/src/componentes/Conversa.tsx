@@ -1,13 +1,15 @@
 import type { ReactNode } from 'react';
 import type { Envio, Fala } from '../conversa.js';
-import type { Resposta } from '../tipos.js';
-import { IconeCerto, IconeSemConexao } from './Icones.js';
+import type { Passo, Resposta } from '../tipos.js';
+import { IconeCerto, IconeFechar, IconeSemConexao } from './Icones.js';
 import type { CriarVotacao } from './PorEmVotacao.js';
 import { RespostaDoAgente } from './RespostaDoAgente.js';
 
 interface PropsDaConversa {
   falas: readonly Fala[];
   esperando: boolean;
+  /** O que o agente está fazendo no pedido que roda (M17). */
+  passos?: readonly Passo[];
   aoResponder: (texto: string) => void;
   aoReenviar: (envio: Envio) => void;
   aoAjustarTeto: () => void;
@@ -23,6 +25,7 @@ interface PropsDaConversa {
 export function Conversa({
   falas,
   esperando,
+  passos = [],
   aoResponder,
   aoReenviar,
   aoAjustarTeto,
@@ -107,13 +110,46 @@ export function Conversa({
                 Entendi: {ultimaPessoa.texto}
               </li>
             )}
-            <li className="passo-agora">
-              <span className="girando" aria-hidden="true" />
-              Procurando lugares e o que vale a pena saber deles
-            </li>
+            {passos.map((passo, indice) => (
+              <PassoDoAgente key={indice} passo={passo} />
+            ))}
+            {!passos.some((p) => p.estado === 'andamento') && (
+              <li className="passo-agora">
+                <span className="girando" aria-hidden="true" />
+                {passos.length === 0
+                  ? 'Procurando lugares e o que vale a pena saber deles'
+                  : 'Montando a resposta'}
+              </li>
+            )}
           </ol>
         </section>
       )}
     </div>
+  );
+}
+
+/** Um passo do agente: feito (✓), barrado por uma regra (✕) ou em andamento (M17). */
+function PassoDoAgente({ passo }: { passo: Passo }) {
+  if (passo.estado === 'andamento') {
+    return (
+      <li className="passo-agora">
+        <span className="girando" aria-hidden="true" />
+        {passo.texto}
+      </li>
+    );
+  }
+  if (passo.estado === 'bloqueado') {
+    return (
+      <li className="passo-bloqueado">
+        <IconeFechar tamanho={16} espessura={2.4} />
+        {passo.texto}
+      </li>
+    );
+  }
+  return (
+    <li className="passo-feito">
+      <IconeCerto tamanho={16} espessura={2.4} />
+      {passo.texto}
+    </li>
   );
 }

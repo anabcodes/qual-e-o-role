@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { type ApiDoBuyer, ErroDaApi, SemConexao } from './api.js';
-import type { FalaGravada, Posicao, Resposta } from './tipos.js';
+import type { FalaGravada, Passo, Posicao, Resposta } from './tipos.js';
 
 /** O que a pessoa mandou: o texto que ela vê e a mensagem que vai para o agente. */
 export interface Envio {
@@ -62,6 +62,8 @@ export interface OpcoesDaConversa {
 export function useConversa(opcoes: OpcoesDaConversa) {
   const [falas, setFalas] = useState<Fala[]>([]);
   const [esperando, setEsperando] = useState(false);
+  /** Os passos do agente no pedido que está rodando (M17). */
+  const [passos, setPassos] = useState<Passo[]>([]);
   const [abrindo, setAbrindo] = useState(false);
   const [erroAoAbrir, setErroAoAbrir] = useState<string>();
   const [conversaId, setConversaId] = useState<string>();
@@ -115,7 +117,11 @@ export function useConversa(opcoes: OpcoesDaConversa) {
         try {
           const tarefa = await atual.current.api.lerTarefa(tarefaId);
           falhas = 0;
-          if (tarefa.estado === 'em_andamento') continue;
+          if (tarefa.estado === 'em_andamento') {
+            if (vale(g)) setPassos(tarefa.passos ?? []);
+            continue;
+          }
+          if (vale(g)) setPassos([]);
           return tarefa;
         } catch (erro) {
           if (!(erro instanceof SemConexao) || ++falhas >= TENTATIVAS_DE_CONSULTA) throw erro;
@@ -154,6 +160,7 @@ export function useConversa(opcoes: OpcoesDaConversa) {
       const g = geracao.current;
       const continuar = conversaAtual.current;
       acrescentar(g, { id: novoId(), papel: 'pessoa', texto, mensagem });
+      setPassos([]);
       setEsperando(true);
       const { api, posicao } = atual.current;
       const onde = posicao();
@@ -208,6 +215,7 @@ export function useConversa(opcoes: OpcoesDaConversa) {
     falasAtuais.current = [];
     setFalas([]);
     setEsperando(false);
+    setPassos([]);
     setAbrindo(false);
     setErroAoAbrir(undefined);
     mudarConversa(undefined);
@@ -220,6 +228,7 @@ export function useConversa(opcoes: OpcoesDaConversa) {
       falasAtuais.current = [];
       setFalas([]);
       setEsperando(false);
+      setPassos([]);
       setErroAoAbrir(undefined);
       setAbrindo(true);
       mudarConversa(id);
@@ -254,5 +263,16 @@ export function useConversa(opcoes: OpcoesDaConversa) {
     [mudarConversa, receber, vale],
   );
 
-  return { falas, esperando, abrindo, erroAoAbrir, conversaId, enviar, reenviar, nova, abrir };
+  return {
+    falas,
+    esperando,
+    passos,
+    abrindo,
+    erroAoAbrir,
+    conversaId,
+    enviar,
+    reenviar,
+    nova,
+    abrir,
+  };
 }

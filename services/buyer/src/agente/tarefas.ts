@@ -5,6 +5,7 @@ import {
   PutCommand,
   UpdateCommand,
 } from '@aws-sdk/lib-dynamodb';
+import type { Passo } from './progresso.js';
 import type { Resposta } from './tarefa.js';
 
 export type EstadoDaTarefa = 'em_andamento' | 'concluida';
@@ -23,6 +24,8 @@ export interface Tarefa {
   criadaEm: string;
   concluidaEm?: string;
   resposta?: Resposta;
+  /** O que o agente está fazendo, enquanto a tarefa roda (M17). */
+  passos?: Passo[];
   /** A votação criada a partir desta resposta (M13): pedir de novo devolve o mesmo link. */
   votacao?: VotacaoDaTarefa;
 }
@@ -42,6 +45,8 @@ export interface RepositorioDeTarefas {
   concluir(tarefaId: string, resposta: Resposta, agora: Date): Promise<Tarefa>;
   /** Guarda na tarefa a votação criada a partir dela (M13). */
   marcarVotacao(tarefaId: string, votacao: VotacaoDaTarefa): Promise<void>;
+  /** Troca os passos de uma tarefa em andamento (M17). Numa tarefa concluída, não faz nada. */
+  registrarPassos(tarefaId: string, passos: Passo[]): Promise<void>;
 }
 
 /** Quanto tempo uma tarefa fica na tabela antes de o TTL do DynamoDB apagar. */
@@ -59,6 +64,9 @@ function paraTarefa(item: Record<string, unknown>): Tarefa {
     criadaEm: tarefa.criadaEm,
     ...(tarefa.concluidaEm !== undefined && { concluidaEm: tarefa.concluidaEm }),
     ...(tarefa.resposta !== undefined && { resposta: tarefa.resposta }),
+    ...(tarefa.passos !== undefined && {
+      passos: tarefa.passos.map((p) => ({ texto: p.texto, estado: p.estado })),
+    }),
     ...(tarefa.votacao !== undefined && {
       votacao: { id: tarefa.votacao.id, terminaEm: tarefa.votacao.terminaEm },
     }),
@@ -144,6 +152,24 @@ export class TarefasDynamo implements RepositorioDeTarefas {
       }),
     );
   }
+
+  async registrarPassos(tarefaId: string, passos: Passo[]): Promise<void> {
+    try {
+      await this.documentos.send(
+        new UpdateCommand({
+          TableName: this.tabela,
+          Key: chaveDaTarefa(tarefaId),
+          UpdateExpression: 'SET passos = :passos',
+          // Depois da resposta, os passos não mudam mais: a gravação atrasada é ignorada.
+          ConditionExpression: 'estado = :andamento',
+          ExpressionAttributeValues: { ':passos': passos, ':andamento': 'em_andamento' },
+        }),
+      );
+    } catch (erro) {
+      if (erro instanceof ConditionalCheckFailedException) return;
+      throw erro;
+    }
+  }
 }
 
 /** Para testes e para o servidor local: as mesmas regras, na memória. */
@@ -180,6 +206,14 @@ export class TarefasEmMemoria implements RepositorioDeTarefas {
     const tarefa = this.tarefas.get(tarefaId);
     if (!tarefa) return Promise.reject(new Error(`A tarefa ${tarefaId} não existe.`));
     this.tarefas.set(tarefaId, { ...tarefa, votacao: { ...votacao } });
+    return Promise.resolve();
+  }
+
+  registrarPassos(tarefaId: string, passos: Passo[]): Promise<void> {
+    const tarefa = this.tarefas.get(tarefaId);
+    if (tarefa?.estado === 'em_andamento') {
+      this.tarefas.set(tarefaId, { ...tarefa, passos: structuredClone(passos) });
+    }
     return Promise.resolve();
   }
 }
