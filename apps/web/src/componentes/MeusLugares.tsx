@@ -2,7 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 import { verNoMaps } from '../maps.js';
 import type { MeusLugares as EstadoDeMeusLugares } from '../meusLugares.js';
 import type { EstadoDoLugar } from '../tipos.js';
-import { IconeFechar, IconeMapa } from './Icones.js';
+import {
+  IconeCerto,
+  IconeEstrela,
+  IconeFechar,
+  IconeLixeira,
+  IconeMapa,
+  IconeTentarDeNovo,
+} from './Icones.js';
 
 const ABAS: readonly { estado: EstadoDoLugar; rotulo: string; vazia: string }[] = [
   {
@@ -46,6 +53,8 @@ export function MeusLugares({
   const { lugares, erro } = meus;
   const daAba = lugares?.filter((l) => l.estado === aba);
   const abaAtual = ABAS.find((a) => a.estado === aba) ?? ABAS[0];
+  const contagem = (estado: EstadoDoLugar) =>
+    lugares?.filter((l) => l.estado === estado).length ?? 0;
   return (
     <div className="fundo-do-dialogo">
       <div
@@ -93,11 +102,15 @@ export function MeusLugares({
                   aria-selected={aba === estado}
                   aria-controls="lista-da-aba"
                   className="aba"
+                  aria-label={`${rotulo} (${String(contagem(estado))})`}
                   onClick={() => {
                     setAba(estado);
                   }}
                 >
-                  {rotulo} ({lugares.filter((l) => l.estado === estado).length})
+                  {rotulo}
+                  <span className="aba-contagem" aria-hidden="true">
+                    {contagem(estado)}
+                  </span>
                 </button>
               ))}
             </div>
@@ -109,28 +122,33 @@ export function MeusLugares({
                 <ul className="meus-lugares" aria-label={abaAtual?.rotulo}>
                   {daAba.map((lugar) => (
                     <li key={lugar.id} className="meu-lugar">
+                      <span
+                        className={
+                          lugar.estado === 'ja_fui'
+                            ? 'meu-lugar-marca meu-lugar-marca-fui'
+                            : 'meu-lugar-marca'
+                        }
+                        aria-hidden="true"
+                      >
+                        {lugar.estado === 'ja_fui' ? (
+                          <IconeCerto tamanho={16} espessura={2.4} />
+                        ) : (
+                          <IconeEstrela tamanho={16} />
+                        )}
+                      </span>
                       <div className="meu-lugar-texto">
                         <strong>{lugar.nome}</strong>
-                        <span className="suave pequeno">{lugar.tipo}</span>
-                        {lugar.endereco !== undefined && (
-                          <span className="suave pequeno">{lugar.endereco}</span>
-                        )}
+                        <span className="meu-lugar-detalhe">
+                          {lugar.tipo}
+                          {lugar.endereco !== undefined && ` · ${lugar.endereco}`}
+                        </span>
                       </div>
                       <div className="meu-lugar-acoes">
-                        <a
-                          className="botao-secundario botao-pequeno"
-                          href={verNoMaps(lugar)}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          aria-label={`Ver ${lugar.nome} no Google Maps`}
-                        >
-                          <IconeMapa tamanho={15} />
-                          Ver no Maps
-                        </a>
                         <button
                           type="button"
-                          className="botao-secundario botao-pequeno"
+                          className="meu-lugar-mover"
                           disabled={meus.ocupados.has(lugar.id)}
+                          title={lugar.estado === 'quero_ir' ? 'Já fui' : 'Quero ir de novo'}
                           aria-label={
                             lugar.estado === 'quero_ir'
                               ? `Marcar ${lugar.nome} como Já fui`
@@ -143,16 +161,37 @@ export function MeusLugares({
                             )
                           }
                         >
-                          {lugar.estado === 'quero_ir' ? 'Já fui' : 'Quero ir de novo'}
+                          {lugar.estado === 'quero_ir' ? (
+                            <>
+                              <IconeCerto tamanho={14} espessura={2.4} />
+                              <span className="meu-lugar-mover-texto">Já fui</span>
+                            </>
+                          ) : (
+                            <>
+                              <IconeTentarDeNovo tamanho={14} />
+                              <span className="meu-lugar-mover-texto">Ir de novo</span>
+                            </>
+                          )}
                         </button>
+                        <a
+                          className="botao-icone"
+                          href={verNoMaps(lugar)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          aria-label={`Ver ${lugar.nome} no Google Maps`}
+                          title="Ver no Maps"
+                        >
+                          <IconeMapa tamanho={17} />
+                        </a>
                         <button
                           type="button"
-                          className="botao-secundario botao-pequeno"
+                          className="botao-icone"
                           disabled={meus.ocupados.has(lugar.id)}
                           aria-label={`Remover ${lugar.nome} dos meus lugares`}
+                          title="Remover"
                           onClick={() => void meus.remover(lugar.id)}
                         >
-                          Remover
+                          <IconeLixeira tamanho={17} />
                         </button>
                       </div>
                     </li>

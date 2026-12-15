@@ -35,12 +35,6 @@ export const IconeEstrela = (p: PropsDoIcone) => (
     <path d="M12 3l2.2 5.6L20 9.3l-4.4 3.9 1.3 5.8L12 16l-4.9 3 1.3-5.8L4 9.3l5.8-.7z" />
   </Icone>
 );
-/** Votação do rolê (M9): uma urna com o voto entrando. */
-export const IconeVotacao = (p: PropsDoIcone) => (
-  <Icone {...p}>
-    <path d="M4 13h16v7H4zM8 13V5h8v8M10.5 9l1.5 1.5L14.5 8" />
-  </Icone>
-);
 /** Minhas conversas (M8): o botão que abre a lista no celular. */
 export const IconeConversas = (p: PropsDoIcone) => (
   <Icone {...p}>
@@ -50,6 +44,20 @@ export const IconeConversas = (p: PropsDoIcone) => (
 export const IconeGuardaChuva = (p: PropsDoIcone) => (
   <Icone {...p}>
     <path d="M3 12a9 9 0 0 1 18 0zM12 12v7a2 2 0 0 0 4 0M12 3v0" />
+  </Icone>
+);
+/** Mostrar ou esconder a senha. */
+export const IconeOlho = ({ fechado = false, ...p }: PropsDoIcone & { fechado?: boolean }) => (
+  <Icone {...p}>
+    <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" />
+    <circle cx="12" cy="12" r="3" />
+    {fechado && <path d="M4 4l16 16" />}
+  </Icone>
+);
+/** Copiar o link: duas folhas. */
+export const IconeCopiar = (p: PropsDoIcone) => (
+  <Icone {...p}>
+    <path d="M9 9h11v11H9zM5 15H4V4h11v1" />
   </Icone>
 );
 export const IconeMais = (p: PropsDoIcone) => (
@@ -410,6 +418,50 @@ export function IlustraDado({ face }: { face: number }) {
     </Ilustracao>
   );
 }
+
+/**
+ * A urna da votação (M13), no estilo das categorias e do dado: a caixa com degradê, a tampa clara
+ * e uma cédula com o ✓ entrando pela fenda. Com a votação aberta, a cédula cai na urna (CSS).
+ */
+export const IlustraUrna = ({ tamanho = 40 }: { tamanho?: number }) => (
+  <Ilustracao tamanho={tamanho}>
+    <ellipse cx="16" cy="29.3" rx="10.5" ry="1.6" fill="#221B3A" opacity="0.18" />
+    <g className="urna-cedula">
+      <rect
+        x="10.6"
+        y="1.6"
+        width="10"
+        height="12.5"
+        rx="1.6"
+        fill="#FFFFFF"
+        stroke="#F4C9B6"
+        strokeWidth="0.8"
+        transform="rotate(-7 15.6 8)"
+      />
+      <path
+        d="M12.9 7.4l2 2 3.6-4.1"
+        stroke="#FF5C34"
+        strokeWidth="1.7"
+        fill="none"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        transform="rotate(-7 15.6 8)"
+      />
+    </g>
+    <rect x="5" y="14" width="23" height="14" rx="3.2" fill="#B9371A" />
+    <rect x="4" y="12.5" width="22.5" height="14.5" rx="3.2" fill="url(#r-dado)" />
+    <rect x="3" y="10" width="24.5" height="4.6" rx="2" fill="url(#r-borda)" />
+    <rect x="9.6" y="11.5" width="11" height="1.6" rx="0.8" fill="#8A2A12" />
+    <rect x="10.5" y="19" width="9.5" height="2.2" rx="1.1" fill="#FFFFFF" opacity="0.4" />
+    <path
+      d="M7.2 16.6v6.4"
+      stroke="#FFFFFF"
+      strokeOpacity="0.4"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+    />
+  </Ilustracao>
+);
 
 /** O pino laranja com brilho (pílula da localização), que pula quando o mouse passa. */
 export function IlustraPino() {

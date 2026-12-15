@@ -290,6 +290,8 @@ O que foi descoberto num passo e precisa ser feito em outro. Ao concluir um item
 
 | Onde | Pendência | Descoberta em |
 | --- | --- | --- |
+| Ana, design | Ajustar o design ao M13: a página de entrada (sem sessão), com o selo "Em Campo Grande (MS)", o título "Do “não sei o que fazer” ao rolê decidido.", o botão "Entrar e achar meu rolê" com "Acesso só por convite.", o exemplo ilustrativo de conversa (a primeira dobra ocupa a tela inteira e a largura acompanha a tela, com margens proporcionais), "Como funciona" com os três passos e o rodapé branco com a marca, a frase do app, "O app" (Como funciona, Entrar, Acesso só por convite) e "Dados" (Overture Maps, OpenFreeMap e OpenStreetMap, MET Norway, Wikidata e Wikipedia); o login refeito: no computador, um painel claro à esquerda, no degradê de laranja suave para amarelo claro, com as ilustrações das categorias, do dado e da urna flutuando e a frase "Bora pro <rolê>?" com a palavra que troca (bar, parque, cinema, pôr do sol, museu, rolê de graça), e o cartão à direita com "Entrar" e "Que bom te ver por aqui.", o olho para mostrar a senha, a seta e os pontinhos de carregando nos botões e o link "Conhecer o Qual é o rolê?" embaixo; no celular, o painel fica em cima, menor. A urna da cédula virou uma ilustração no estilo das categorias e do dado (caixa laranja com degradê, tampa clara e uma cédula com ✓ pairando sobre a fenda, que cai na urna quando a votação abre), também no exemplo da página de entrada. A cédula da votação aberta ("Votação aberta!", "Mande o link para o grupo. Vale até amanhã, 20h05.", o link com "Copiar", sem outro botão). "Meus lugares" em linhas: a marca da aba (estrela ou ✓), o nome, o tipo e o endereço numa linha, "Já fui" ou "Ir de novo" (no celular, só o ícone) e o Maps e o Remover só com ícone; a contagem das abas num selo. | M13 |
+| P11 | Depois do deploy do M13: pôr uma resposta em votação, recarregar a página (o link continua na cédula) e tocar em "Pôr em votação" na mesma resposta em outro aparelho (vem o mesmo link). Sair da conta (volta à página de entrada). | M13 |
 | Ana, design | Levar o visual novo do "Chat inicial · computador" às outras telas do artefato. O código estendeu o estilo por conta própria: as cores e as fontes em tudo; o cabeçalho branco com a marca nova e a pílula de localização (pino, duas linhas e "Mudar"); a barra lateral branca, com a conversa aberta em laranja claro; o botão principal em laranja com texto escuro (Entrar, Bora, enviar); as opções escolhidas em tinta escura; o número e a gota do lugar selecionado em laranja; o login com o brilho do início; e as animações (falas e cartões que sobem, diálogos que entram, gaveta que desliza, "Montando seu rolê" com brilho no passo atual). No celular, a tela inicial é a mesma do computador, em coluna. Saíram os atalhos "Lugares perto de mim", "Rolê de graça", "Ver o pôr do sol" e "Tá chovendo, e agora?": viraram exemplos no campo do pedido. Depois da revisão da Ana: o Clima e céu ganhou uma frase só sobre a chuva ("Chuva prevista entre 16h e 18h" ou "Sem chuva prevista"), ícones em cada hora (sol, nuvem, chuva, trovoada, neblina, pelo símbolo da MET Norway), sem os milímetros na tela (ficam para leitores de tela); na segunda revisão, saíram do cartão o pôr do sol e a lua, e as horas ficam fechadas em "Ver hora a hora"; as fontes e os créditos numa linha só, menor; as compras num resumo fechado com uma moeda ("Informações compradas 0,03 de 0,05"), que abre a lista com o BaseScan; e o cartão salvo sem os botões "Quero ir" e "Já fui", que ficam só em Meus lugares. Na segunda revisão (menos informação): a distância só como "a 650 m" (o "em linha reta" vai para a dica); "Confirme o horário" e a fonte de cada lugar saem do cartão e ficam uma vez, numa linha no fim da resposta; "Pôr em votação" e as compras lado a lado, e a explicação da votação vai para a dica do botão; as opções da pergunta todas iguais (sem a primeira em laranja) e sem "Ou escreva do seu jeito aí embaixo."; sai o azul: a fala da pessoa em laranja claro com texto escuro, a chuva (pergunta, selo "Coberto" com guarda-chuva e previsão) em lilás, e os avisos em branco com o ícone laranja; a barra lateral do computador vai até o fim da tela. Para cada bloco ter cara própria: a pergunta vem com um ícone de fala (ou de chuva) e as opções têm o formato e a cor da fala da pessoa ("toque para responder"); o "Pôr em votação" virou uma cédula picotada em laranja, com a urna, "Não sabe qual escolher?", "O grupo vota pelo link, sem conta. Vale 24 horas." e o botão laranja; as compras seguem como a pílula discreta com a moeda. A página pública da votação (`GET /v/{id}`) virou a "urna do rolê": as opções são cédulas com um botão redondo "Votar" e a linha picotada, uma urna com a cédula pairando no topo, o relógio do tempo restante numa pílula, e, logo depois do voto (`?votou=1`), "Voto na urna!" com a cédula caindo e confete; a escolhida ganha o carimbo "Seu voto", as barras crescem e a opção com mais votos ganha "Na frente" (ou "Empate") com uma coroa; as páginas de aviso mostram a urna fechada. Tudo em CSS, sem JavaScript, com a mesma CSP. | M12 |
 | Ana, design | Ajustar o design ao M10 (o cartão não tem os botões "Quero ir" e "Já fui": saíram no M12, para o cartão ficar mais limpo); em "Meus lugares", as abas "Quero ir (n)" e "Já fui (n)", o botão "Já fui" ou "Quero ir de novo" em cada lugar e os textos de aba vazia ("Nada em Quero ir. …" e "Nada em Já fui. …"); a linha "Considerei" com "1 da sua lista Quero ir". | M10 |
 | P11 | Depois do deploy do M10: salvar um lugar (fica em Quero ir), marcar outro como Já fui e conferir as abas em outro aparelho; pedir um rolê que combine com o Quero ir (ele vem primeiro, com "você salvou para ir" e a linha "Considerei" contando); pedir algo em que entre um Já fui (vem com o aviso, e não sozinho); e um "Me surpreenda" que não sorteie um Já fui. | M10 |
@@ -521,7 +523,8 @@ O `apps/web/public/config.json` com os valores da AWS fica só no computador da 
 | M9 · Votação do rolê | feito | PR #23, no ar | — |
 | M10 · Quero ir e Já fui | feito | PR #24, no ar | — |
 | M11 · Respostas sem invenção e dados da cidade | planejado | — | começar quando a Ana pedir |
-| M12 · Visual novo | feito, no ar (deploy de 15/12/2026) | PR da branch `feat/web-novo-design` | merge do PR |
+| M12 · Visual novo | feito | PR #25, no ar | — |
+| M13 · Página de entrada, link da votação e Meus lugares | feito, no ar (deploy de 15/12/2026) | PR #26 | merge do PR |
 
 ### M1 · Ajustes do prompt de compras
 
@@ -874,6 +877,35 @@ O `apps/web/public/config.json` com os valores da AWS fica só no computador da 
   - RF-06 e RF-07 atualizados.
 - **Regras do passo:** telas no código primeiro, pela exceção da 2.8; pendência de design para a Ana. Deploy: só a
   Ana.
+- **Pronto quando:** testes verdes, capturas a 1280 px e a 390 px e a revisão da Ana.
+
+### M13 · Página de entrada, link da votação e Meus lugares
+
+- **Quem faz:** agente.
+- **Por quê:** pedidos da Ana na revisão do M12 (15/12/2026): depois de criar a votação, o link precisa ficar na
+  conversa, para a pessoa não criar outra se perder o link; "Meus lugares" estava poluído (três botões com texto
+  em cada lugar, endereço numa linha a mais); e o site precisa de uma página de entrada curta, focada em
+  conversão, que mostre o valor e chame para entrar.
+- **O que foi feito:**
+  - **votação:** a cédula vira "Votação aberta!", com o link, o botão "Copiar" e até quando vale (o
+    "Compartilhar de novo" saiu a pedido da Ana: o "Copiar" basta). O link fica lembrado no aparelho (`localStorage`, por resposta, só enquanto vale).
+    Na api, a tarefa guarda a votação criada (`votacao`, com o id e o fim), e o `POST /votacoes` para a mesma
+    resposta devolve o mesmo link (`200`) enquanto ele vale, sem criar outra nem contar no limite do dia;
+  - **urna ilustrada:** o ícone de traço da votação saiu; a cédula usa `IlustraUrna`, no estilo das ilustrações
+    das categorias e do dado, com a cédula que paira e cai na urna quando a votação abre;
+  - **Meus lugares:** uma linha por lugar, com a marca da aba, o tipo e o endereço numa linha só, a ação de
+    mudar de aba com texto (só o ícone no celular) e o Maps e o Remover só com ícone; a contagem das abas num
+    selo;
+  - **página de entrada** (`apps/web/src/componentes/Apresentacao.tsx`): sem sessão, o site abre nela; o botão
+    leva ao login, que tem o link para voltar. Sair da conta volta para ela. A primeira dobra ocupa a tela, a
+    largura acompanha a tela (margens proporcionais, sem limite fixo) e o rodapé tem os créditos das fontes. O exemplo de conversa é marcado
+    como ilustrativo e usa um lugar genérico ("Um parque perto"), sem dado de fonte (2.7);
+  - **login:** um painel com as ilustrações flutuando e a frase "Bora pro <rolê>?", que troca a palavra
+    (parada com "menos movimento"; leitores de tela ouvem uma frase fixa), o botão de mostrar a senha, a seta e
+    os pontinhos de carregando nos botões;
+  - RF-35, RF-38 e RF-40 atualizados.
+- **Regras do passo:** telas no código primeiro (exceção da 2.8), com pendência de design; DynamoDB simulado nos
+  testes. Deploy: só a Ana.
 - **Pronto quando:** testes verdes, capturas a 1280 px e a 390 px e a revisão da Ana.
 
 ## 8. Futuro

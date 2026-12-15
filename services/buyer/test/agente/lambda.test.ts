@@ -1,7 +1,7 @@
 import { ConditionalCheckFailedException, DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { InvokeCommand, LambdaClient } from '@aws-sdk/client-lambda';
 import { GetObjectCommand, S3Client } from '@aws-sdk/client-s3';
-import { DynamoDBDocumentClient, UpdateCommand } from '@aws-sdk/lib-dynamodb';
+import { DynamoDBDocumentClient, GetCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import { mockClient } from 'aws-sdk-client-mock';
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -318,5 +318,32 @@ describe('integrações da Lambda do agente', () => {
     await expect(tarefas.concluir('tarefa-123', RESPOSTA, em)).rejects.toThrow('não voltou');
     await expect(tarefas.concluir('tarefa-404', RESPOSTA, em)).rejects.toThrow('não existe');
     await expect(tarefas.concluir('tarefa-123', RESPOSTA, em)).rejects.toThrow('throttled');
+  });
+
+  it('guarda na tarefa a votação criada e a devolve ao ler (M13)', async () => {
+    dynamo.on(UpdateCommand).resolves({});
+    dynamo.on(GetCommand).resolves({
+      Item: {
+        pk: 'tarefa#tarefa-123',
+        sk: 'tarefa',
+        id: 'tarefa-123',
+        dono: 'sub-ana',
+        estado: 'concluida',
+        criadaEm: '2026-12-13T21:59:00.000Z',
+        votacao: { id: 'votacao-1', terminaEm: '2026-12-14T22:00:00.000Z' },
+      },
+    });
+    const tarefas = new TarefasDynamo('tarefas', new DynamoDBClient({}));
+    const votacao = { id: 'votacao-1', terminaEm: '2026-12-14T22:00:00.000Z' };
+    await tarefas.marcarVotacao('tarefa-123', votacao);
+    expect(dynamo.commandCalls(UpdateCommand)[0]?.args[0].input).toMatchObject({
+      Key: { pk: 'tarefa#tarefa-123', sk: 'tarefa' },
+      UpdateExpression: 'SET votacao = :votacao',
+      ConditionExpression: 'attribute_exists(pk)',
+      ExpressionAttributeValues: { ':votacao': votacao },
+    });
+    expect((await tarefas.ler('tarefa-123'))?.votacao).toEqual(votacao);
+    const memoria = new TarefasEmMemoria();
+    await expect(memoria.marcarVotacao('nao-existe', votacao)).rejects.toThrow('não existe');
   });
 });

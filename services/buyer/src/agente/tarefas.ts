@@ -23,6 +23,13 @@ export interface Tarefa {
   criadaEm: string;
   concluidaEm?: string;
   resposta?: Resposta;
+  /** A votação criada a partir desta resposta (M13): pedir de novo devolve o mesmo link. */
+  votacao?: VotacaoDaTarefa;
+}
+
+export interface VotacaoDaTarefa {
+  id: string;
+  terminaEm: string;
 }
 
 export type NovaTarefa = Pick<Tarefa, 'id' | 'dono' | 'criadaEm' | 'conversaId'>;
@@ -33,6 +40,8 @@ export interface RepositorioDeTarefas {
   ler(tarefaId: string): Promise<Tarefa | undefined>;
   /** Grava a resposta do agente. Só numa tarefa que a api criou. Devolve a tarefa concluída. */
   concluir(tarefaId: string, resposta: Resposta, agora: Date): Promise<Tarefa>;
+  /** Guarda na tarefa a votação criada a partir dela (M13). */
+  marcarVotacao(tarefaId: string, votacao: VotacaoDaTarefa): Promise<void>;
 }
 
 /** Quanto tempo uma tarefa fica na tabela antes de o TTL do DynamoDB apagar. */
@@ -50,6 +59,9 @@ function paraTarefa(item: Record<string, unknown>): Tarefa {
     criadaEm: tarefa.criadaEm,
     ...(tarefa.concluidaEm !== undefined && { concluidaEm: tarefa.concluidaEm }),
     ...(tarefa.resposta !== undefined && { resposta: tarefa.resposta }),
+    ...(tarefa.votacao !== undefined && {
+      votacao: { id: tarefa.votacao.id, terminaEm: tarefa.votacao.terminaEm },
+    }),
   };
 }
 
@@ -120,6 +132,18 @@ export class TarefasDynamo implements RepositorioDeTarefas {
       throw erro;
     }
   }
+
+  async marcarVotacao(tarefaId: string, votacao: VotacaoDaTarefa): Promise<void> {
+    await this.documentos.send(
+      new UpdateCommand({
+        TableName: this.tabela,
+        Key: chaveDaTarefa(tarefaId),
+        UpdateExpression: 'SET votacao = :votacao',
+        ConditionExpression: 'attribute_exists(pk)',
+        ExpressionAttributeValues: { ':votacao': votacao },
+      }),
+    );
+  }
 }
 
 /** Para testes e para o servidor local: as mesmas regras, na memória. */
@@ -150,5 +174,12 @@ export class TarefasEmMemoria implements RepositorioDeTarefas {
     };
     this.tarefas.set(tarefaId, concluida);
     return Promise.resolve(structuredClone(concluida));
+  }
+
+  marcarVotacao(tarefaId: string, votacao: VotacaoDaTarefa): Promise<void> {
+    const tarefa = this.tarefas.get(tarefaId);
+    if (!tarefa) return Promise.reject(new Error(`A tarefa ${tarefaId} não existe.`));
+    this.tarefas.set(tarefaId, { ...tarefa, votacao: { ...votacao } });
+    return Promise.resolve();
   }
 }

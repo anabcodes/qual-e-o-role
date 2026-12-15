@@ -1,7 +1,19 @@
-import { type SubmitEvent, type ReactNode, useState } from 'react';
+import { type SubmitEvent, type ReactNode, useEffect, useState } from 'react';
 import { type Autenticacao, ErroDeLogin } from '../autenticacao.js';
 import { Logo } from './Cabecalho.js';
-import { IconeCerto, IconeVoltar } from './Icones.js';
+import {
+  IconeCerto,
+  IconeEnviar,
+  IconeOlho,
+  IconeVoltar,
+  IlustraArLivre,
+  IlustraComer,
+  IlustraCultura,
+  IlustraDado,
+  IlustraEsporte,
+  IlustraNoite,
+  IlustraUrna,
+} from './Icones.js';
 
 type Passo = 'entrar' | 'nova_senha' | 'esqueci' | 'codigo';
 
@@ -39,21 +51,124 @@ function Campo({
   invalido?: boolean;
   autoComplete: string;
 }) {
+  // Senha: um botão mostra o que foi digitado, para conferir sem apagar tudo.
+  const [visivel, setVisivel] = useState(false);
+  const senha = tipo === 'password';
   return (
     <div className="campo-de-login">
       <label htmlFor={id}>{rotulo}</label>
-      <input
-        id={id}
-        type={tipo}
-        value={valor}
-        required
-        autoComplete={autoComplete}
-        aria-invalid={invalido}
-        onChange={(e) => {
-          aoMudar(e.target.value);
-        }}
-      />
+      <div className={senha ? 'campo-de-login-caixa com-olho' : 'campo-de-login-caixa'}>
+        <input
+          id={id}
+          type={senha && visivel ? 'text' : tipo}
+          value={valor}
+          required
+          autoComplete={autoComplete}
+          aria-invalid={invalido}
+          onChange={(e) => {
+            aoMudar(e.target.value);
+          }}
+        />
+        {senha && (
+          <button
+            type="button"
+            className="olho"
+            aria-label={
+              visivel ? `Esconder ${rotulo.toLowerCase()}` : `Mostrar ${rotulo.toLowerCase()}`
+            }
+            aria-pressed={visivel}
+            onClick={() => {
+              setVisivel(!visivel);
+            }}
+          >
+            <IconeOlho tamanho={18} fechado={visivel} />
+          </button>
+        )}
+      </div>
     </div>
+  );
+}
+
+/** O texto do botão principal, com a seta, e os pontinhos enquanto espera a resposta. */
+function TextoDoBotao({ texto, ocupado }: { texto: string; ocupado: boolean }) {
+  return (
+    <>
+      {texto}
+      {ocupado ? (
+        <span className="carregando-pontos" aria-hidden="true">
+          <span />
+          <span />
+          <span />
+        </span>
+      ) : (
+        <IconeEnviar tamanho={18} />
+      )}
+    </>
+  );
+}
+
+const ROLES = ['bar', 'parque', 'cinema', 'pôr do sol', 'museu', 'rolê de graça'] as const;
+
+/**
+ * A vitrine do login (M13): as ilustrações do app flutuando (cada uma reage ao mouse) e a frase
+ * "Bora pro …?", que troca de rolê sozinha. Só enfeite: leitores de tela ouvem uma frase fixa.
+ */
+function Vitrine() {
+  const [indice, setIndice] = useState(0);
+  useEffect(() => {
+    const parado =
+      typeof window.matchMedia !== 'function' ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (parado) return;
+    const id = window.setInterval(() => {
+      setIndice((i) => (i + 1) % ROLES.length);
+    }, 2200);
+    return () => {
+      window.clearInterval(id);
+    };
+  }, []);
+  const role = ROLES[indice] ?? ROLES[0];
+  return (
+    <aside className="vitrine">
+      <div className="vitrine-ilustracoes" aria-hidden="true">
+        <span className="flutua f1">
+          <IlustraComer />
+        </span>
+        <span className="flutua f2">
+          <IlustraArLivre />
+        </span>
+        <span className="flutua f3">
+          <IlustraNoite />
+        </span>
+        <span className="flutua f4">
+          <IlustraCultura />
+        </span>
+        <span className="flutua f5">
+          <IlustraEsporte />
+        </span>
+        <span className="flutua f6">
+          <IlustraDado face={5} />
+        </span>
+        <span className="flutua f7">
+          <IlustraUrna tamanho={28} />
+        </span>
+      </div>
+      <div className="vitrine-texto">
+        <p className="vitrine-frase" aria-hidden="true">
+          Bora pro{' '}
+          <span className="vitrine-role-e">
+            <span key={role} className="vitrine-role">
+              {role}
+            </span>
+            ?
+          </span>
+        </p>
+        <p className="so-leitor">Seu próximo rolê começa aqui.</p>
+        <p className="vitrine-sub">
+          Poucas opções boas e perto, numa conversa. E o grupo decide junto.
+        </p>
+      </div>
+    </aside>
   );
 }
 
@@ -75,9 +190,12 @@ function Regras({ regras }: { regras: { texto: string; ok: boolean }[] }) {
 export function Login({
   autenticacao,
   aoEntrar,
+  aoVoltar,
 }: {
   autenticacao: Autenticacao;
   aoEntrar: () => void;
+  /** Volta para a página de entrada (M13). */
+  aoVoltar?: () => void;
 }) {
   const [passo, setPasso] = useState<Passo>('entrar');
   const [email, setEmail] = useState('');
@@ -125,7 +243,10 @@ export function Login({
   if (passo === 'entrar') {
     conteudo = (
       <form onSubmit={entrar} noValidate={false}>
-        <h1>Entrar</h1>
+        <div className="login-titulo">
+          <h1>Entrar</h1>
+          <p className="suave">Que bom te ver por aqui.</p>
+        </div>
         {aviso !== undefined && (
           <p role="status" className="status-ok">
             {aviso}
@@ -155,7 +276,7 @@ export function Login({
           autoComplete="current-password"
         />
         <button type="submit" className="botao botao-grande" disabled={ocupado}>
-          Entrar
+          <TextoDoBotao texto="Entrar" ocupado={ocupado} />
         </button>
         <button
           type="button"
@@ -206,7 +327,7 @@ export function Login({
           autoComplete="new-password"
         />
         <button type="submit" className="botao botao-grande" disabled={ocupado || !senhaPronta}>
-          Salvar e começar
+          <TextoDoBotao texto="Salvar e começar" ocupado={ocupado} />
         </button>
       </form>
     );
@@ -252,7 +373,7 @@ export function Login({
           autoComplete="username"
         />
         <button type="submit" className="botao botao-grande" disabled={ocupado}>
-          Enviar código
+          <TextoDoBotao texto="Enviar código" ocupado={ocupado} />
         </button>
       </form>
     );
@@ -316,7 +437,7 @@ export function Login({
           autoComplete="new-password"
         />
         <button type="submit" className="botao botao-grande" disabled={ocupado || !senhaPronta}>
-          Trocar a senha
+          <TextoDoBotao texto="Trocar a senha" ocupado={ocupado} />
         </button>
       </form>
     );
@@ -324,9 +445,17 @@ export function Login({
 
   return (
     <div className="login">
-      <div className="login-cartao">
-        <Logo />
-        {conteudo}
+      <Vitrine />
+      <div className="login-lado">
+        <div className="login-cartao">
+          <Logo />
+          {conteudo}
+        </div>
+        {aoVoltar !== undefined && (
+          <button type="button" className="link login-voltar" onClick={aoVoltar}>
+            Conhecer o Qual é o rolê?
+          </button>
+        )}
       </div>
     </div>
   );
