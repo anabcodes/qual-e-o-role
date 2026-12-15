@@ -113,6 +113,7 @@ const api = criarApiDoBuyer({
       extrato: (id) => orcamento.extrato(id),
       sellerUrl: SELLER_URL,
       agora: () => new Date(),
+      registrarPassos: (tarefaId, passos) => tarefas.registrarPassos(tarefaId, passos),
     })
       .then((resposta) =>
         concluirTarefa(pedido.tarefaId, resposta, new Date(), { tarefas, conversas }),

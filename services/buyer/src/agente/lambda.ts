@@ -76,6 +76,7 @@ export function dependenciasDaAws(config: ConfigAgente): {
   conversas: RepositorioDeConversas;
 } {
   const orcamento = new OrcamentoDynamo(config.tabelaOrcamento);
+  const tarefas = new TarefasDynamo(config.tabelaTarefas);
   return {
     agente: {
       modelo: new BedrockModel({
@@ -107,8 +108,9 @@ export function dependenciasDaAws(config: ConfigAgente): {
       registrarUso: (uso) => {
         console.info(JSON.stringify({ evento: 'uso_do_modelo', ...uso }));
       },
+      registrarPassos: (tarefaId, passos) => tarefas.registrarPassos(tarefaId, passos),
     },
-    tarefas: new TarefasDynamo(config.tabelaTarefas),
+    tarefas,
     conversas: new ConversasDynamo(config.tabelaConversas),
   };
 }

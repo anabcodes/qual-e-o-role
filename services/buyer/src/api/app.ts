@@ -421,6 +421,9 @@ export function criarApiDoBuyer(dependencias: DependenciasDaApi) {
           criadaEm: tarefa.criadaEm,
           ...(tarefa.concluidaEm !== undefined && { concluidaEm: tarefa.concluidaEm }),
           ...(tarefa.resposta !== undefined && { resposta: respostaParaGuardar(tarefa.resposta) }),
+          // Os passos só valem enquanto o agente trabalha (M17).
+          ...(tarefa.estado === 'em_andamento' &&
+            tarefa.passos !== undefined && { passos: tarefa.passos }),
         });
       }
 

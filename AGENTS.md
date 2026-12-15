@@ -298,6 +298,7 @@ O que foi descoberto num passo e precisa ser feito em outro. Ao concluir um item
 
 | Onde | Pendência | Descoberta em |
 | --- | --- | --- |
+| Ana, design | Pôr no design o "Montando seu rolê" do M17: "Entendi: …", e cada passo do agente numa linha (✓ verde quando feito, ✕ laranja em cinza quando uma compra foi barrada, o girando com o brilho no que está rodando) e "Montando a resposta" quando nenhum passo está rodando. | M17 |
 | Ana, design | Ajustar o design ao M14: nas Opções avançadas, o bloco "Sua cota de hoje" com a barra (amarelo para laranja), "restam 0,18" ou "acabou por hoje" e a explicação ("As compras saem da carteira do app, e cada pessoa tem uma cota por dia, que volta à meia-noite."); para quem não é admin, o teto sem as opções, com "Quem define o teto é quem administra o app.", sem o "Salvar" e com "Voltar" no lugar de "Cancelar"; o cadeado com "O teto e a cota só mudam fora do chat." | M14 |
 | P11 | O convite do M16 já chegou no estilo novo. Falta conferir o e-mail do código: no login do site, "Esqueci a senha" com uma conta convidada. | M16 |
 | Ana, design | Pôr no design os dois e-mails do M16, feitos direto no código (`infra/lib/emails.ts`): o convite ("Bora achar seu rolê? 🎉", o e-mail e a senha temporária num quadro laranja-claro, "Entrar no app" e a regra da senha nova) e o código ("Seu código chegou", o código num quadro amarelo-claro e "Voltar ao app"), com a marca em texto, a faixa laranja para amarelo e o rodapé. | M16 |
@@ -320,7 +321,7 @@ O que foi descoberto num passo e precisa ser feito em outro. Ao concluir um item
 | Ana, design | Ajustar o design ao M3: sai a tela "Ainda não chegamos aí" (`ForaRegiao`), que bloqueava o app fora de Campo Grande; no lugar, um aviso que não bloqueia no topo do chat ("O app ainda não cobre São Paulo. Por enquanto, só Campo Grande (MS). Toque em Mudar para escolher um ponto lá."). A pílula ganha textos novos: "Você está perto de **Praça das Araras**" (Campo Grande), "Você está em **Bela Vista, São Paulo**" (fora) e "Saindo de perto de **UFMS**" (local escolhido à mão). O "De onde você sai?" ganha o campo "Digite um lugar conhecido" com a lista de resultados, acima do ponto marcado. | M3 |
 | Ana, design | Ajustar o design ao M1.1: sai o contador "Pergunta N de 2" (fica a pergunta com as opções e, se for sobre chuva, o ícone), e um dado reaproveitado de um pedido anterior aparece numa linha ("Usei a previsão da resposta anterior, consultada às 10h05"), sem o bloco de compras; o texto do agente pode ter nomes de lugar em negrito. | M1.1 |
 | P11 | Depois do deploy do M1.1, conferir no log da Lambda do agente o evento `uso_do_modelo`: `lidosDoCache` acima de zero nos pedidos com várias chamadas e o número de chamadas por pedido. Registrar os números reais no M1.1. | M1.1 |
-| Ana, design | Ajustar o design ao que o código não tem como mostrar: endereço na localização e no ponto marcado (não há serviço de endereço; a tela diz "sua localização atual", "ponto marcado no mapa" ou o nome dito no chat), bairro nas opções de lugar com o mesmo nome, passos ao vivo no "Montando seu rolê" (a api só devolve o fim) e botão "Tentar o clima de novo". | P10 |
+| Ana, design | Ajustar o design ao que o código não tem como mostrar: endereço na localização e no ponto marcado (não há serviço de endereço; a tela diz "sua localização atual", "ponto marcado no mapa" ou o nome dito no chat), bairro nas opções de lugar com o mesmo nome e botão "Tentar o clima de novo". | P10 |
 | Ana, design | Ajustar o design ao Cognito: "Esqueci a senha" manda um código, não um link (a tela ganhou o passo "Crie a nova senha"), e a senha pede 12 caracteres com maiúscula, minúscula, número e símbolo, não 8. | P10 |
 | Ana, design | Conferir o que o P10 pôs ou mudou: link "Sair da conta" nas Opções avançadas (o design não tem saída), chuva por hora em milímetros (a MET Norway não dá a chance em %), a linha "Considerei: a pé · agora" (RF-03), o selo "Coberto" pelo tipo do lugar quando o Clima comprado prevê chuva e o texto da recusa, que vem do agente (`MENSAGEM_FORA_DO_ESCOPO`) e não é o do design. | P10 |
 | P11 | O fluxo completo local (`SENHA_LOCAL=... npm run local -w services/buyer`, `npm run local -w services/seller` e `npm run dev -w apps/web`) chama o Bedrock: só a Ana roda. O agente não testou o `POST /tarefas` local; as telas de resultado foram conferidas com respostas gravadas nos testes. | P10 |
@@ -541,6 +542,7 @@ públicos do Cognito). Depois de um deploy que mude esses valores, atualizar o a
 | M14 · Cota por pessoa e teto do admin | feito, no ar (deploy de 15/12/2026) | PR #27 | entrar no grupo `admin` (pendências) |
 | M15 · Site no Amplify | feito, no ar (deploy de 15/12/2026) | PR #29 | o teste da votação pelo link do site (pendências) |
 | M16 · E-mails do login | feito, no ar (deploy de 15/12/2026) | PR #31 | conferir o e-mail do código (pendências) |
+| M17 · Passos ao vivo | feito, no ar (deploy de 15/12/2026) | PR #33 | — |
 
 ### M1 · Ajustes do prompt de compras
 
@@ -997,6 +999,31 @@ públicos do Cognito). Depois de um deploy que mude esses valores, atualizar o a
   só a Ana.
 - **Pronto quando:** testes verdes e, depois do deploy da Ana, um convite reenviado e um código de nova senha
   chegando no estilo novo.
+
+### M17 · Passos ao vivo
+
+- **Quem faz:** agente. O deploy e a publicação do site são só da Ana.
+- **Por quê:** enquanto o agente trabalha, a tela mostrava sempre a mesma linha ("Procurando lugares e o que vale
+  a pena saber deles"), e a pessoa não via o que ele estava fazendo nem o que comprava. A Ana pediu algo discreto,
+  que mostre as chamadas e as compras e suma quando a resposta chega (15/12/2026). O streaming do texto foi
+  analisado e ficou de fora: pede outra infraestrutura e muda pouco para a pessoa.
+- **O que foi feito:**
+  - `services/buyer/src/agente/progresso.ts`: o texto de cada passo, escrito pelo código a partir da ferramenta
+    e do resultado dela (o modelo não escreve nada aqui): "Procurando lugares perto", "Comprando o Guia de …",
+    "Comprei o Guia de … (0,03)", "Usei … que já tinha" e "Não comprei …: passaria do teto" (ou "da cota de
+    hoje"). Até 20 passos por tarefa;
+  - o agente liga os passos às chamadas de ferramentas pelos hooks do Strands (`BeforeToolCallEvent` e
+    `AfterToolCallEvent`) e grava a lista na tarefa a cada mudança, uma gravação de cada vez; uma falha só vai
+    para o log, e a tarefa continua;
+  - a tarefa ganhou `passos`, gravados só enquanto ela está em andamento (`estado = em_andamento`). O
+    `GET /tarefas/{id}` devolve os passos só nesse estado. Nada muda na infraestrutura: a Lambda do agente já
+    escrevia na tabela de tarefas;
+  - tela: o "Montando seu rolê" mostra "Entendi: …" e os passos (✓ feito, ✕ barrado, girando no que roda), e
+    "Montando a resposta" quando nenhum passo está rodando. A consulta continua a cada 1,5 s.
+- **Regras do passo:** Bedrock e DynamoDB simulados nos testes; RF-27 atualizado; tela no código primeiro (exceção
+  da 2.8), com pendência de design. Deploy: só a Ana.
+- **Pronto quando:** testes verdes e, depois do deploy e da publicação do site, os passos aparecendo num pedido de
+  verdade.
 
 ## 8. Futuro
 

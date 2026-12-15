@@ -35,6 +35,12 @@ export type DadoComprado<T> =
   | { encontrado: true; consultadoEm: string; dados: T; creditos: Credito[] }
   | { encontrado: false; consultadoEm: string; motivo: string };
 
+/** Um passo do agente enquanto a tarefa roda (M17), escrito pelo código, não pelo modelo. */
+export interface Passo {
+  texto: string;
+  estado: 'andamento' | 'feito' | 'bloqueado';
+}
+
 /** O que `GET /tarefas/{id}` devolve. */
 export interface Tarefa {
   id: string;
@@ -42,6 +48,8 @@ export interface Tarefa {
   criadaEm: string;
   concluidaEm?: string;
   resposta?: Resposta;
+  /** O que o agente está fazendo, só enquanto a tarefa está em andamento (M17). */
+  passos?: Passo[];
   /** Quando a tarefa passou do prazo sem resposta. */
   motivo?: string;
 }

@@ -346,4 +346,45 @@ describe('integrações da Lambda do agente', () => {
     const memoria = new TarefasEmMemoria();
     await expect(memoria.marcarVotacao('nao-existe', votacao)).rejects.toThrow('não existe');
   });
+
+  it('grava os passos só numa tarefa em andamento e os devolve ao ler (M17)', async () => {
+    const passos = [{ texto: 'Procurei lugares perto', estado: 'feito' as const }];
+    dynamo
+      .on(UpdateCommand)
+      .resolvesOnce({})
+      .rejectsOnce(new ConditionalCheckFailedException({ message: 'x', $metadata: {} }))
+      .rejectsOnce(new Error('throttled'));
+    dynamo.on(GetCommand).resolves({
+      Item: {
+        pk: 'tarefa#tarefa-123',
+        sk: 'tarefa',
+        id: 'tarefa-123',
+        dono: 'sub-ana',
+        estado: 'em_andamento',
+        criadaEm: '2026-12-13T21:59:00.000Z',
+        passos: [{ ...passos[0], extra: 'fica de fora' }],
+      },
+    });
+    const tarefas = new TarefasDynamo('tarefas', new DynamoDBClient({}));
+    await tarefas.registrarPassos('tarefa-123', passos);
+    expect(dynamo.commandCalls(UpdateCommand)[0]?.args[0].input).toMatchObject({
+      Key: { pk: 'tarefa#tarefa-123', sk: 'tarefa' },
+      UpdateExpression: 'SET passos = :passos',
+      ConditionExpression: 'estado = :andamento',
+      ExpressionAttributeValues: { ':passos': passos, ':andamento': 'em_andamento' },
+    });
+    // A tarefa já concluída: a gravação atrasada é ignorada, sem erro.
+    await tarefas.registrarPassos('tarefa-123', passos);
+    await expect(tarefas.registrarPassos('tarefa-123', passos)).rejects.toThrow('throttled');
+    expect((await tarefas.ler('tarefa-123'))?.passos).toEqual(passos);
+
+    const memoria = new TarefasEmMemoria();
+    await memoria.criar({ id: 't1', dono: 'sub-ana', criadaEm: '2026-12-13T21:59:00.000Z' });
+    await memoria.registrarPassos('t1', passos);
+    expect((await memoria.ler('t1'))?.passos).toEqual(passos);
+    await memoria.concluir('t1', RESPOSTA, new Date());
+    await memoria.registrarPassos('t1', []);
+    expect((await memoria.ler('t1'))?.passos).toEqual(passos);
+    await memoria.registrarPassos('nao-existe', passos);
+  });
 });

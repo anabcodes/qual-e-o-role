@@ -1085,6 +1085,17 @@ p {
   color: var(--verde);
   flex: none;
 }
+.montando li.passo-feito,
+.montando li.passo-bloqueado {
+  animation: sobe 0.3s var(--mola) both;
+}
+.passo-bloqueado {
+  color: var(--texto-2);
+}
+.passo-bloqueado svg {
+  color: var(--laranja);
+  flex: none;
+}
 .girando {
   width: 16px;
   height: 16px;

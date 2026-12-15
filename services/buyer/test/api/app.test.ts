@@ -252,6 +252,15 @@ describe('tarefas (RNF-02, RF-29)', () => {
     expect(daAna.json).toMatchObject({ id: 'tarefa-0001', estado: 'em_andamento' });
     expect(daAna.headers['cache-control']).toBe('no-store');
 
+    // Os passos do agente aparecem enquanto ele trabalha (M17).
+    const passos = [{ texto: 'Procurando lugares perto', estado: 'andamento' as const }];
+    await tarefas.registrarPassos('tarefa-0001', passos);
+    const comPassos = await chamar('GET /tarefas/{id}', {
+      token: cognito.token(ANA),
+      id: 'tarefa-0001',
+    });
+    expect(comPassos.json).toMatchObject({ estado: 'em_andamento', passos });
+
     const daBia = await chamar('GET /tarefas/{id}', {
       token: cognito.token(BIA),
       id: 'tarefa-0001',
@@ -273,6 +282,7 @@ describe('tarefas (RNF-02, RF-29)', () => {
       concluidaEm: INICIO.toISOString(),
       resposta: { texto: 'Pronto' },
     });
+    expect(concluida.json).not.toHaveProperty('passos');
   });
 
   it('uma tarefa sem resposta depois do prazo do agente conta como falha', async () => {
