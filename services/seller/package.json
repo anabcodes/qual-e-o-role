@@ -8,11 +8,11 @@
     "gravar": "tsx scripts/gravar.ts"
   },
   "dependencies": {
-    "@aws-sdk/client-dynamodb": "3.1185.0",
-    "@aws-sdk/lib-dynamodb": "3.1185.0",
+    "@aws-sdk/client-dynamodb": "3.1189.0",
+    "@aws-sdk/lib-dynamodb": "3.1189.0",
     "@projeto/shared": "0.1.0",
-    "@x402/core": "2.33.0",
-    "@x402/evm": "2.33.0"
+    "@x402/core": "2.34.0",
+    "@x402/evm": "2.34.0"
   },
   "devDependencies": {
     "aws-sdk-client-mock": "4.1.0",
